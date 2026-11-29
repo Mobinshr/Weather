@@ -483,31 +483,74 @@ private fun TemperatureChart(hours: List<HourForecast>) {
 
 @Composable
 private fun PrecipitationChart(hours: List<HourForecast>) {
-    WeatherCard("💧 احتمال بارش ۲۴ ساعت آینده") {
-        if (hours.isEmpty()) Text("اطلاعات بارش در دسترس نیست", color = Color.White)
-        else {
-            Canvas(Modifier.fillMaxWidth().height(116.dp)) {
-                val left = 5.dp.toPx()
-                val right = 5.dp.toPx()
-                val top = 8.dp.toPx()
-                val base = size.height - 8.dp.toPx()
-                val slot = (size.width - left - right) / hours.size
-                val barWidth = (slot * .62f).coerceAtLeast(2.dp.toPx())
+    WeatherCard("💧 احتمال بارش در ۲۴ ساعت آینده") {
+        if (hours.isEmpty()) {
+            Text("اطلاعات بارش در دسترس نیست", color = Color.White)
+        } else {
+            val peakHour = hours.maxByOrNull { it.rainProbability }
+            if (peakHour != null && peakHour.rainProbability > 0) {
+                Text(
+                    "بیشترین احتمال بارش: ساعت ${formatTime(peakHour.time)} · ${fa(peakHour.rainProbability)}٪",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+            } else {
+                Text(
+                    "در ۲۴ ساعت آینده احتمال بارش پیش‌بینی نشده است.",
+                    color = Color.White.copy(alpha = .88f),
+                    fontSize = 13.sp
+                )
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Text(
+                "احتمال بارش در هر ساعت",
+                color = Color.White.copy(alpha = .76f),
+                fontSize = 11.sp
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
                 hours.forEachIndexed { index, hour ->
-                    val h = (base - top) * hour.rainProbability / 100f
-                    val x = left + slot * index + (slot - barWidth) / 2f
-                    drawRoundRect(Color.White.copy(alpha = .17f), Offset(x, top), Size(barWidth, base - top), cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2))
-                    if (hour.rainProbability > 0) {
-                        drawRoundRect(
-                            Brush.verticalGradient(listOf(Color(0xFFB9E7FF), Color(0xFF70B9F1))),
-                            Offset(x, base - h), Size(barWidth, h.coerceAtLeast(2.dp.toPx())),
-                            cornerRadius = androidx.compose.ui.geometry.CornerRadius(barWidth / 2)
+                    Column(
+                        Modifier.width(78.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(Color.White.copy(alpha = .12f))
+                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        Text(
+                            if (index == 0) "اکنون" else "ساعت " + formatTime(hour.time),
+                            color = Color.White.copy(alpha = .82f),
+                            fontSize = 10.sp,
+                            maxLines = 1
                         )
+                        Text(
+                            fa(hour.rainProbability) + "٪",
+                            color = Color.White,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.padding(top = 5.dp, bottom = 8.dp)
+                        )
+                        Box(
+                            Modifier.fillMaxWidth().height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = .18f))
+                        ) {
+                            if (hour.rainProbability > 0) {
+                                Box(
+                                    Modifier.fillMaxWidth(hour.rainProbability / 100f)
+                                        .height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFF9EDBFF))
+                                )
+                            }
+                        }
                     }
                 }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("۰٪", "۲۵٪", "۵۰٪", "۷۵٪", "۱۰۰٪").forEach { Text(it, color = Color.White.copy(alpha = .75f), fontSize = 10.sp) }
             }
         }
     }
