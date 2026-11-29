@@ -10,6 +10,7 @@ import java.io.InputStreamReader
 import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
+import java.util.Locale
 import kotlin.math.roundToInt
 
 object WeatherApi {
@@ -94,8 +95,21 @@ object WeatherApi {
     suspend fun searchCities(query: String): List<CityPlace> = withContext(Dispatchers.IO) {
         val normalized = query.trim().take(80)
         if (normalized.length < 2) return@withContext emptyList()
+        val queryKey = normalizeCitySearchText(normalized)
+        val urmiaAliases = setOf(
+            "ارومیه", "اروميه", "اورمیه", "اورميه",
+            "urmia", "orumiyeh", "ourmieh", "oroumiyeh", "urmieh"
+        )
+        val isUrmiaQuery = urmiaAliases.any { alias ->
+            val aliasKey = normalizeCitySearchText(alias)
+            aliasKey == queryKey || (queryKey.length >= 3 && aliasKey.startsWith(queryKey))
+        }
         val languages = if (normalized.any { it.code in 0x0600..0x06FF }) listOf("fa", "en") else listOf("en", "fa")
         val merged = LinkedHashMap<String, CityPlace>()
+        if (isUrmiaQuery) {
+            val urmia = CityPlace("ارومیه", "آذربایجان غربی", "ایران", 37.5527, 45.0761)
+            merged[urmia.cacheKey] = urmia
+        }
         var hadSuccess = false
         languages.forEach { language ->
             runCatching {
@@ -118,9 +132,27 @@ object WeatherApi {
                 }
             }
         }
-        if (!hadSuccess) throw IOException("جستجوی شهرها در دسترس نیست")
-        merged.values.take(100)
+        if (!hadSuccess && !isUrmiaQuery) throw IOException("جستجوی شهرها در دسترس نیست")
+        merged.values
+            .sortedWith(compareByDescending<CityPlace> { place ->
+                val nameKey = normalizeCitySearchText(place.name)
+                when {
+                    isUrmiaQuery && place.cacheKey == CityPlace("ارومیه", "آذربایجان غربی", "ایران", 37.5527, 45.0761).cacheKey -> 1000
+                    nameKey == queryKey -> 100
+                    nameKey.startsWith(queryKey) -> 50
+                    nameKey.contains(queryKey) -> 10
+                    else -> 0
+                }
+            })
+            .take(100)
     }
+
+    private fun normalizeCitySearchText(value: String): String =
+        value.trim().lowercase(Locale.ROOT)
+            .replace('ي', 'ی')
+            .replace('ك', 'ک')
+            .replace("‌", "")
+            .replace(Regex("[\\s\\-_'’]"), "")
 
     suspend fun reverseGeocode(latitude: Double, longitude: Double): CityPlace = withContext(Dispatchers.IO) {
         val url = "https://api.bigdatacloud.net/data/reverse-geocode-client" +
