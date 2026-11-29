@@ -1,6 +1,7 @@
 package com.example.weather
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -23,17 +24,22 @@ object WeatherApi {
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset,precipitation_probability_max" +
             "&timezone=auto&forecast_days=7"
 
-        val json = requestJson(forecastUrl)
+        // Fetch forecast and air quality concurrently to avoid serial network latency.
+        val forecastRequest = async { requestJson(forecastUrl) }
+        val airQualityRequest = async {
+            runCatching {
+                requestJson(
+                    "https://air-quality-api.open-meteo.com/v1/air-quality" +
+                        "?latitude=${city.latitude}&longitude=${city.longitude}&current=european_aqi&timezone=auto"
+                ).getJSONObject("current").optDouble("european_aqi")
+                    .takeIf { it.isFinite() }?.roundToInt()
+            }.getOrNull()
+        }
+        val json = forecastRequest.await()
+        val aqi = airQualityRequest.await()
         val current = json.getJSONObject("current")
         val hourlyJson = json.getJSONObject("hourly")
         val dailyJson = json.getJSONObject("daily")
-
-        val aqi = runCatching {
-            requestJson(
-                "https://air-quality-api.open-meteo.com/v1/air-quality" +
-                    "?latitude=${city.latitude}&longitude=${city.longitude}&current=european_aqi&timezone=auto"
-            ).getJSONObject("current").optDouble("european_aqi").takeIf { it.isFinite() }?.roundToInt()
-        }.getOrNull()
 
         val times = hourlyJson.optJSONArray("time") ?: JSONArray()
         val temperatures = hourlyJson.optJSONArray("temperature_2m") ?: JSONArray()
