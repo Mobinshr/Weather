@@ -439,45 +439,132 @@ private fun WeatherCard(title: String, content: @Composable () -> Unit) {
 
 @Composable
 private fun TemperatureChart(hours: List<HourForecast>) {
-    WeatherCard("📈 دمای ۲۴ ساعت آینده") {
-        if (hours.size < 2) Text("پیش‌بینی دمایی در دسترس نیست", color = Color.White)
-        else {
-            Canvas(Modifier.fillMaxWidth().height(145.dp)) {
-                val left = 12.dp.toPx()
-                val right = 8.dp.toPx()
-                val top = 13.dp.toPx()
-                val bottom = 12.dp.toPx()
+    WeatherCard("🌡️ دمای ۲۴ ساعت آینده") {
+        if (hours.size < 2) {
+            Text("پیش‌بینی دمایی در دسترس نیست", color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
+        } else {
+            val minHour = hours.minByOrNull { it.temperature }!!
+            val maxHour = hours.maxByOrNull { it.temperature }!!
+
+            // Compact high/low summaries make the chart useful at a glance.
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                listOf(
+                    Triple("کمترین دما", minHour.temperature, Color(0xFF8ED8FF)),
+                    Triple("بیشترین دما", maxHour.temperature, Color(0xFFFFCF78))
+                ).forEach { (label, value, accent) ->
+                    Row(
+                        Modifier.weight(1f)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color.White.copy(alpha = .10f))
+                            .padding(horizontal = 11.dp, vertical = 9.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            Modifier.size(7.dp).clip(CircleShape).background(accent)
+                        )
+                        Column(Modifier.padding(start = 8.dp)) {
+                            Text(label, color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
+                            Text(
+                                fa(value.roundToInt()) + "°",
+                                color = Color.White,
+                                fontSize = 19.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+                val left = 7.dp.toPx()
+                val right = 7.dp.toPx()
+                val top = 10.dp.toPx()
+                val bottom = 8.dp.toPx()
                 val chartWidth = size.width - left - right
                 val chartHeight = size.height - top - bottom
                 val values = hours.map { it.temperature }
                 val low = (values.minOrNull() ?: 0.0) - 2.0
                 val high = (values.maxOrNull() ?: 1.0) + 2.0
                 val span = (high - low).coerceAtLeast(1.0)
+
+                // Subtle guide lines keep the plot readable without making it busy.
                 repeat(4) { index ->
                     val y = top + chartHeight * index / 3f
-                    drawLine(Color.White.copy(alpha = .16f), Offset(left, y), Offset(size.width - right, y), 1.dp.toPx())
+                    drawLine(
+                        Color.White.copy(alpha = .13f),
+                        Offset(left, y),
+                        Offset(size.width - right, y),
+                        1.dp.toPx()
+                    )
                 }
+
                 val points = values.mapIndexed { index, value ->
-                    Offset(left + chartWidth * index / (values.size - 1).toFloat(), top + chartHeight - (((value - low) / span).toFloat() * chartHeight))
+                    Offset(
+                        left + chartWidth * index / (values.size - 1).toFloat(),
+                        top + chartHeight - (((value - low) / span).toFloat() * chartHeight)
+                    )
                 }
-                val fill = Path().apply {
-                    moveTo(points.first().x, top + chartHeight)
-                    points.forEach { lineTo(it.x, it.y) }
+
+                val curve = Path().apply {
+                    moveTo(points.first().x, points.first().y)
+                    for (index in 0 until points.lastIndex) {
+                        val start = points[index]
+                        val end = points[index + 1]
+                        val distance = end.x - start.x
+                        cubicTo(
+                            start.x + distance * .38f, start.y,
+                            end.x - distance * .38f, end.y,
+                            end.x, end.y
+                        )
+                    }
+                }
+                val area = Path().apply {
+                    addPath(curve)
                     lineTo(points.last().x, top + chartHeight)
+                    lineTo(points.first().x, top + chartHeight)
                     close()
                 }
-                drawPath(fill, Brush.verticalGradient(listOf(Color.White.copy(alpha = .28f), Color.White.copy(alpha = .01f))))
-                val line = Path().apply {
-                    moveTo(points.first().x, points.first().y)
-                    points.drop(1).forEach { lineTo(it.x, it.y) }
-                }
-                drawPath(line, Color.White, style = Stroke(width = 2.4.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(
+                    area,
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0xFFFFC66D).copy(alpha = .30f), Color(0xFF8ED8FF).copy(alpha = .015f)),
+                        startY = top,
+                        endY = top + chartHeight
+                    )
+                )
+                drawPath(
+                    curve,
+                    Brush.horizontalGradient(listOf(Color(0xFF83D7FF), Color(0xFFFFD078), Color(0xFFFF9B72))),
+                    style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round)
+                )
+
                 points.forEachIndexed { index, point ->
-                    if (index % 4 == 0 || index == points.lastIndex) drawCircle(Color.White, 3.1.dp.toPx(), point)
+                    if (index == 0 || index == points.lastIndex || index % 6 == 0) {
+                        drawCircle(Color.White.copy(alpha = .20f), 7.dp.toPx(), point)
+                        drawCircle(Color.White, 3.dp.toPx(), point)
+                    }
                 }
             }
+
+            val labelIndexes = listOf(
+                0,
+                hours.lastIndex / 4,
+                hours.lastIndex / 2,
+                (hours.lastIndex * 3) / 4,
+                hours.lastIndex
+            ).distinct()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                listOf("اکنون", "۶", "۱۲", "۱۸", "۲۴ ساعت").forEach { Text(it, color = Color.White.copy(alpha = .78f), fontSize = 10.sp) }
+                labelIndexes.forEachIndexed { index, hourIndex ->
+                    Text(
+                        if (index == 0) "اکنون" else formatTime(hours[hourIndex].time),
+                        color = Color.White.copy(alpha = .74f),
+                        fontSize = 10.sp
+                    )
+                }
             }
         }
     }
