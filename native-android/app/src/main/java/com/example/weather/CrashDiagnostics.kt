@@ -2,7 +2,6 @@ package com.example.weather
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -16,10 +15,9 @@ import kotlin.system.exitProcess
 
 /**
  * Installs an early uncaught-exception handler and stores a local diagnostic
- * report. The report is shown with the platform UI on the next app launch,
- * before Compose is initialized.
+ * report. The report is shown with the platform UI on the next app launch.
  */
-class QandilApplication : Application() {
+class QandilApplication : DiagnosticsApplication() {
     override fun onCreate() {
         super.onCreate()
 
