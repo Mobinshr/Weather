@@ -10,6 +10,10 @@ on:
       - 'tests/**'
       - 'tools/**'
       - '.github/workflows/build-apk.yml'
+      - 'README.md'
+      - 'QUALITY.md'
+      - '.github/scripts/**'
+      - '.github/workflows/qa.yml'
   workflow_dispatch:
 
 concurrency:
@@ -27,6 +31,9 @@ jobs:
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@v4
+
+      - name: Verify release version and README metadata
+        run: python3 .github/scripts/check_release_metadata.py --gradle-file native-android/app/build.gradle.kts
 
       - uses: actions/setup-node@v4
         with:
