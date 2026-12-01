@@ -86,7 +86,7 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private const val REFRESH_INTERVAL_MS = 15L * 60L * 1000L
+private const val REFRESH_INTERVAL_MS = 5L * 60L * 1000L
 private const val RAIN_ALERT_THRESHOLD = 60
 private const val TODAY_RAIN_THRESHOLD = 70
 private const val RAIN_WINDOW_HOURS = 6
@@ -120,6 +120,7 @@ private fun QandilWeatherApp() {
     var notificationsEnabled by remember { mutableStateOf(repository.notificationsEnabled()) }
     var isOnline by remember { mutableStateOf(hasInternet(context)) }
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
+    var nextRefreshAt by remember { mutableStateOf(System.currentTimeMillis() + REFRESH_INTERVAL_MS) }
     val palette = weatherPalette(weather?.weatherCode ?: 0, weather?.isDay ?: true)
 
     SideEffect {
@@ -170,6 +171,7 @@ private fun QandilWeatherApp() {
     }
 
     LaunchedEffect(city.cacheKey, refreshKey) {
+        nextRefreshAt = System.currentTimeMillis() + REFRESH_INTERVAL_MS
         loading = true
         error = null
         isOnline = hasInternet(context)
@@ -190,12 +192,12 @@ private fun QandilWeatherApp() {
         } finally {
             loading = false
             isOnline = hasInternet(context)
+            nextRefreshAt = System.currentTimeMillis() + REFRESH_INTERVAL_MS
         }
     }
 
-    LaunchedEffect(weather?.fetchedAt) {
-        val stamp = weather?.fetchedAt ?: return@LaunchedEffect
-        val wait = (stamp + REFRESH_INTERVAL_MS - System.currentTimeMillis()).coerceAtLeast(1_000L)
+    LaunchedEffect(nextRefreshAt) {
+        val wait = (nextRefreshAt - System.currentTimeMillis()).coerceAtLeast(1_000L)
         delay(wait)
         refreshKey++
     }
@@ -214,7 +216,7 @@ private fun QandilWeatherApp() {
     val nextRainProbability = rainInfo?.first ?: 0
     val nextRainTime = rainInfo?.second
     val todayRain = data?.daily?.firstOrNull()?.rainProbability ?: 0
-    val remainingMs = data?.let { (it.fetchedAt + REFRESH_INTERVAL_MS - clock).coerceAtLeast(0L) } ?: 0L
+    val remainingMs = if (data != null) (nextRefreshAt - clock).coerceAtLeast(0L) else 0L
 
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(palette.top, palette.bottom)))) {
         Column(
