@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.weather"
         minSdk = 24
         targetSdk = 34
-        versionCode = 48
-        versionName = "3.6.16"
+        versionCode = 49
+        versionName = "3.6.17"
     }
 
     buildFeatures {
