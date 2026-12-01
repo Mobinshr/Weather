@@ -49,13 +49,7 @@ jobs:
           npm run test:core
           npm run test:city-search
           npm run test:runtime
-      - name: Run test and compile check 2
-        run: npm run test:core
-      - name: Run test and compile check 3
-        run: npm run test:city-search
-      - name: Run test and compile check 4
-        run: npm run test:runtime
-      - name: Run test and compile check 5
+      - name: Run native Android unit tests
         run: gradle -p native-android :app:testDebugUnitTest
       - name: Build debug APK 1
         run: gradle -p native-android :app:assembleDebug
