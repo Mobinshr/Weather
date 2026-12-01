@@ -19,7 +19,7 @@ object WeatherApi {
     suspend fun fetch(city: CityPlace): WeatherSnapshot = withContext(Dispatchers.IO) {
         val forecastUrl = "https://api.open-meteo.com/v1/forecast" +
             "?latitude=${city.latitude}&longitude=${city.longitude}" +
-            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,pressure_msl,is_day" +
+            "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,pressure_msl,is_day,precipitation,rain,showers" +
             "&hourly=temperature_2m,precipitation_probability,weather_code" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset,precipitation_probability_max" +
             "&timezone=auto&forecast_days=7"
@@ -38,6 +38,18 @@ object WeatherApi {
         val json = forecastRequest.await()
         val aqi = airQualityRequest.await()
         val current = json.getJSONObject("current")
+        val reportedWeatherCode = current.optInt("weather_code")
+        val recentRainMm = current.optDouble("rain", 0.0).coerceAtLeast(0.0) +
+            current.optDouble("showers", 0.0).coerceAtLeast(0.0)
+        // Prefer recent measured precipitation over a clear/cloudy code when the model disagrees.
+        val weatherCode = if (reportedWeatherCode in 0..3 || reportedWeatherCode == 45 || reportedWeatherCode == 48) {
+            when {
+                recentRainMm >= 2.0 -> 65
+                recentRainMm >= 0.5 -> 63
+                recentRainMm >= 0.1 -> 61
+                else -> reportedWeatherCode
+            }
+        } else reportedWeatherCode
         val hourlyJson = json.getJSONObject("hourly")
         val dailyJson = json.getJSONObject("daily")
 
@@ -87,7 +99,7 @@ object WeatherApi {
             humidity = current.optDouble("relative_humidity_2m").roundToInt().coerceIn(0, 100),
             windSpeed = current.optDouble("wind_speed_10m"),
             pressure = current.optDouble("pressure_msl"),
-            weatherCode = current.optInt("weather_code"),
+            weatherCode = weatherCode,
             isDay = current.optInt("is_day", 1) == 1,
             currentTime = current.optString("time"),
             airQuality = aqi,
