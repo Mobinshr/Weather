@@ -83,6 +83,6 @@ class WeatherRepository(context: Context) {
         private const val CACHE_KEYS = "cache_keys_v2"
         private const val MAX_CACHED_CITIES = 12
         private const val MAX_AGE_MS = 24L * 60L * 60L * 1000L
-        private const val FRESH_MS = 15L * 60L * 1000L
+        private const val FRESH_MS = 5L * 60L * 1000L
     }
 }
