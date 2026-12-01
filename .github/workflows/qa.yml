@@ -1,0 +1,61 @@
+name: Quality Gate
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qa-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    runs-on: ubuntu-latest
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
+      - name: Install Android SDK packages
+        run: "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
+      - name: Verify release version and README metadata
+        run: python3 .github/scripts/check_release_metadata.py --gradle-file native-android/app/build.gradle.kts
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install and test weather core
+        run: |
+          npm install --no-audit --no-fund --no-package-lock
+          npm run build:core
+          npm run test:core
+          npm run test:city-search
+          npm run test:runtime
+      - name: Run test and compile check 2
+        run: npm run test:core
+      - name: Run test and compile check 3
+        run: npm run test:city-search
+      - name: Run test and compile check 4
+        run: npm run test:runtime
+      - name: Run test and compile check 5
+        run: gradle -p native-android :app:testDebugUnitTest
+      - name: Build debug APK 1
+        run: gradle -p native-android :app:assembleDebug
