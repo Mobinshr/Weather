@@ -117,24 +117,7 @@ jobs:
       - name: Build native Qandil APK
         run: gradle -p native-android :app:assembleRelease
 
-      - name: Apply V1, V2 and V3 signatures using apksigner
-        run: |
-          set -euo pipefail
-          APK="native-android/app/build/outputs/apk/release/app-release.apk"
-          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
-            --ks "$ANDROID_KEYSTORE_PATH" \
-            --ks-key-alias "$ANDROID_KEY_ALIAS" \
-            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
-            --key-pass env:ANDROID_KEY_PASSWORD \
-            --min-sdk-version 23 \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
-            --out "$RUNNER_TEMP/qandil-dual-signed.apk" \
-            "$APK"
-          mv "$RUNNER_TEMP/qandil-dual-signed.apk" "$APK"
-
-      - name: Verify APK identity and both signing schemes
+      - name: Verify APK identity, Mobin Apps certificate and V1/V2/V3 signatures
         run: |
           set -euo pipefail
           APK="native-android/app/build/outputs/apk/release/app-release.apk"
@@ -144,6 +127,10 @@ jobs:
           grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
           grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$VERIFY_OUTPUT"
           grep -F "Verified using v3 scheme (APK Signature Scheme v3): true" <<< "$VERIFY_OUTPUT"
+          KEY_SHA1="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | awk -F': ' '/SHA1:/ { gsub(":", "", $2); print toupper($2); exit }')"
+          APK_SHA1="$(awk -F': ' '/Signer #1 certificate SHA-1 digest:/ { gsub(":", "", $2); print toupper($2); exit }' <<< "$VERIFY_OUTPUT")"
+          test -n "$KEY_SHA1"
+          test "$APK_SHA1" = "$KEY_SHA1"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.example.weather' versionCode='47' versionName='3.6.15'"
 
       - uses: actions/upload-artifact@v4
