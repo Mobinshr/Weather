@@ -15,8 +15,8 @@ android {
         applicationId = "com.example.weather"
         minSdk = 24
         targetSdk = 34
-        versionCode = 50
-        versionName = "3.6.18"
+        versionCode = 51
+        versionName = "3.6.19"
         buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
     }
 
