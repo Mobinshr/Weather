@@ -222,7 +222,7 @@ private fun QandilWeatherApp() {
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(palette.top, palette.bottom)))) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp).padding(top = 12.dp, bottom = 34.dp)
+                .padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 16.dp)
         ) {
             SearchToolbar(
                 query, { query = it }, isOnline, notificationsEnabled,
@@ -289,7 +289,7 @@ private fun QandilWeatherApp() {
                     FooterInfo(status, isOnline, data.fetchedAt, remainingMs)
                 }
                 loading -> {
-                    Box(Modifier.fillMaxWidth().height(360.dp), contentAlignment = Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             CircularProgressIndicator(color = Color.White)
                             Spacer(Modifier.height(14.dp))
@@ -298,7 +298,7 @@ private fun QandilWeatherApp() {
                     }
                 }
                 else -> {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 70.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(Modifier.fillMaxWidth().padding(vertical = 42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("دریافت اطلاعات آب‌وهوا ممکن نشد", color = Color.White, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(8.dp))
                         Text(error ?: "اتصال اینترنت را بررسی کن", color = Color.White.copy(alpha = .82f), textAlign = TextAlign.Center)
@@ -410,7 +410,7 @@ private fun NotificationMonitorBar(probability: Int, time: String?, todayProbabi
 @Composable
 private fun WeatherHero(data: WeatherSnapshot) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 35.dp, bottom = 26.dp),
+        Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(data.city.name, color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Normal)
@@ -428,12 +428,12 @@ private fun WeatherHero(data: WeatherSnapshot) {
 @Composable
 private fun WeatherCard(title: String, content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp).clip(RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(20.dp))
             .background(Color.White.copy(alpha = .18f))
-            .padding(start = 16.dp, end = 16.dp, top = 13.dp, bottom = 15.dp)
+            .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 12.dp)
     ) {
         Text(title, color = Color.White.copy(alpha = .83f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
+        Spacer(Modifier.height(6.dp))
         content()
     }
 }
@@ -479,8 +479,8 @@ private fun TemperatureChart(hours: List<HourForecast>) {
                 }
             }
 
-            Spacer(Modifier.height(12.dp))
-            Canvas(Modifier.fillMaxWidth().height(150.dp)) {
+            Spacer(Modifier.height(9.dp))
+            Canvas(Modifier.fillMaxWidth().height(128.dp)) {
                 val left = 7.dp.toPx()
                 val right = 7.dp.toPx()
                 val top = 10.dp.toPx()
@@ -592,7 +592,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
             )
 
             Row(
-                Modifier.fillMaxWidth().padding(top = 12.dp),
+                Modifier.fillMaxWidth().padding(top = 9.dp),
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Column(
@@ -625,9 +625,9 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                 }
             }
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(10.dp))
             Text("مقدار بارش در هر ساعت · میلی‌متر", color = Color.White.copy(alpha = .72f), fontSize = 11.sp)
-            Spacer(Modifier.height(9.dp))
+            Spacer(Modifier.height(7.dp))
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -650,9 +650,9 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                             fontWeight = FontWeight.Bold
                         )
                         Text("mm", color = Color.White.copy(alpha = .55f), fontSize = 9.sp)
-                        Spacer(Modifier.height(7.dp))
+                        Spacer(Modifier.height(6.dp))
                         Box(
-                            Modifier.width(31.dp).height(62.dp)
+                            Modifier.width(31.dp).height(56.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color.White.copy(alpha = .10f)),
                             contentAlignment = Alignment.BottomCenter
@@ -669,7 +669,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                                 )
                             }
                         }
-                        Spacer(Modifier.height(8.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             if (index == 0) "اکنون" else formatTime(hour.time),
                             color = Color.White.copy(alpha = .78f),
@@ -686,11 +686,11 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
 @Composable
 private fun HourlyForecast(hours: List<HourForecast>) {
     WeatherCard("🕐 پیش‌بینی ساعتی") {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             hours.forEachIndexed { index, hour ->
                 Column(Modifier.width(58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (index == 0) "اکنون" else formatTime(hour.time), color = Color.White.copy(alpha = .84f), fontSize = 11.sp)
-                    Text(weatherIcon(hour.weatherCode), fontSize = 24.sp, modifier = Modifier.padding(vertical = 7.dp))
+                    Text(weatherIcon(hour.weatherCode), fontSize = 24.sp, modifier = Modifier.padding(vertical = 5.dp))
                     Text(fa(hour.temperature.roundToInt()) + "°", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     Text(formatMillimeters(hour.precipitationMm) + " mm", color = Color(0xFFD2EDFF), fontSize = 9.sp, fontWeight = FontWeight.Medium)
                 }
@@ -706,7 +706,7 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double) {
         val high = days.maxOfOrNull { it.maxTemperature } ?: 40.0
         val span = (high - low).coerceAtLeast(1.0)
         days.forEachIndexed { index, day ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     if (index == 0) "امروز" else day.label(),
                     color = Color.White, fontSize = 13.sp,
@@ -810,12 +810,12 @@ private fun StatCard(
     progress: Double? = null
 ) {
     Column(
-        modifier.padding(top = 12.dp).defaultMinSize(minHeight = 150.dp)
+        modifier.padding(top = 9.dp).defaultMinSize(minHeight = 132.dp)
             .clip(RoundedCornerShape(19.dp)).background(Color.White.copy(alpha = .18f))
-            .padding(horizontal = 14.dp, vertical = 13.dp)
+            .padding(horizontal = 12.dp, vertical = 11.dp)
     ) {
         Text(title, color = Color.White.copy(alpha = .82f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(10.dp))
+        Spacer(Modifier.height(7.dp))
         Text(value, color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Text(level, color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
         if (progress != null) {
@@ -843,7 +843,7 @@ private fun FooterInfo(status: String, online: Boolean, fetchedAt: Long, remaini
     val minutes = remainingMs / 60_000L
     val seconds = (remainingMs % 60_000L) / 1_000L
     val updateTime = SimpleDateFormat("HH:mm", Locale("fa", "IR")).format(Date(fetchedAt))
-    Column(Modifier.fillMaxWidth().padding(top = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("منبع داده: Open-Meteo", color = Color.White.copy(alpha = .65f), fontSize = 11.sp)
         Text("ساخته شده توسط mobin", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
         Text("نسخه برنامه: " + BuildConfig.VERSION_NAME, color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
