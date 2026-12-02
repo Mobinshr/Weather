@@ -21,10 +21,21 @@ class QandilApplication : DiagnosticsApplication() {
     override fun onCreate() {
         super.onCreate()
 
-        val rainAlertsEnabled = getSharedPreferences("qandil_native", Context.MODE_PRIVATE)
-            .getBoolean("rain_notifications", false)
-        if (rainAlertsEnabled) scheduleRainMonitoring(this)
+        // Install diagnostics before starting optional background services.
+        // An early WorkManager failure must not bypass crash reporting.
+        installCrashHandler()
 
+        val rainAlertsEnabled = runCatching {
+            getSharedPreferences("qandil_native", Context.MODE_PRIVATE)
+                .getBoolean("rain_notifications", false)
+        }.getOrDefault(false)
+
+        if (rainAlertsEnabled) {
+            scheduleRainMonitoring(this)
+        }
+    }
+
+    private fun installCrashHandler() {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
             try {
