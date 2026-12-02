@@ -36,20 +36,29 @@ class RainAlertWorker(
 }
 
 fun scheduleRainMonitoring(context: Context) {
-    val constraints = Constraints.Builder()
-        .setRequiredNetworkType(NetworkType.CONNECTED)
-        .build()
-    val request = PeriodicWorkRequestBuilder<RainAlertWorker>(15, TimeUnit.MINUTES)
-        .setConstraints(constraints)
-        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
-        .build()
-    WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
-        RAIN_MONITOR_WORK_NAME,
-        ExistingPeriodicWorkPolicy.UPDATE,
-        request
-    )
+    try {
+        val constraints = Constraints.Builder()
+            .setRequiredNetworkType(NetworkType.CONNECTED)
+            .build()
+        val request = PeriodicWorkRequestBuilder<RainAlertWorker>(15, TimeUnit.MINUTES)
+            .setConstraints(constraints)
+            .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.MINUTES)
+            .build()
+        WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            RAIN_MONITOR_WORK_NAME,
+            ExistingPeriodicWorkPolicy.UPDATE,
+            request
+        )
+    } catch (error: Exception) {
+        // Background alert scheduling is optional and must never block app startup.
+        android.util.Log.e("QandilRainMonitor", "Could not schedule rain monitoring", error)
+    }
 }
 
 fun cancelRainMonitoring(context: Context) {
-    WorkManager.getInstance(context.applicationContext).cancelUniqueWork(RAIN_MONITOR_WORK_NAME)
+    try {
+        WorkManager.getInstance(context.applicationContext).cancelUniqueWork(RAIN_MONITOR_WORK_NAME)
+    } catch (error: Exception) {
+        android.util.Log.e("QandilRainMonitor", "Could not cancel rain monitoring", error)
+    }
 }
