@@ -159,10 +159,10 @@ jobs:
           test "$APK_SHA1" = "$KEY_SHA1"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.example.weather' versionCode='${EXPECTED_VERSION_CODE}' versionName='${EXPECTED_VERSION_NAME}'"
 
-      - name: Prepare the single versioned APK
+      - name: Prepare the versioned build artifact
         env:
           APK_NAME: ${{ steps.app_version.outputs.apk_name }}
-        run: mv native-android/app/build/outputs/apk/release/app-release.apk "native-android/app/build/outputs/apk/release/$APK_NAME"
+        run: cp native-android/app/build/outputs/apk/release/app-release.apk "native-android/app/build/outputs/apk/release/$APK_NAME"
 
       - uses: actions/upload-artifact@v4
         with:
@@ -170,6 +170,24 @@ jobs:
           path: native-android/app/build/outputs/apk/release/${{ steps.app_version.outputs.apk_name }}
           if-no-files-found: error
           retention-days: 30
+
+      # Installed Qandil versions look for this stable asset name.
+      # Delete prior differently named assets so each Release contains one APK only.
+      - name: Remove stale release APK assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          CURRENT_TAG: ${{ steps.app_version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "$CURRENT_TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
+            while IFS= read -r asset; do
+              [ -z "$asset" ] && continue
+              if [ "$asset" != "app-release.apk" ]; then
+                gh release delete-asset "$CURRENT_TAG" "$asset" --repo "$REPOSITORY" --yes
+              fi
+            done < <(gh release view "$CURRENT_TAG" --repo "$REPOSITORY" --json assets --jq '.assets[].name')
+          fi
 
       - name: Publish versioned Native APK
         uses: softprops/action-gh-release@v2
@@ -185,13 +203,13 @@ jobs:
             - App version: ${{ steps.app_version.outputs.name }}
             - Version code: ${{ steps.app_version.outputs.code }}
             - Release tag: ${{ steps.app_version.outputs.tag }}
-            - APK file: ${{ steps.app_version.outputs.apk_name }}
+            - APK file: app-release.apk
             - Minimum Android: 7.0 (API 24)
             - Kotlin + Jetpack Compose
             - امضای نهایی APK با طرح‌های V1، V2 و V3 و بررسی گواهی انتشار در CI
             - ثبت خطاهای بسته‌شدن ناگهانی و نمایش گزارش قابل کپی در اجرای بعدی
             - طراحی کلاسیک، پیش‌بینی‌ها، نمودارها و هشدار بارش
-          files: native-android/app/build/outputs/apk/release/${{ steps.app_version.outputs.apk_name }}
+          files: native-android/app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           make_latest: true
           fail_on_unmatched_files: true
