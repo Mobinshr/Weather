@@ -1,5 +1,11 @@
 package com.example.weather
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -19,6 +25,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -70,6 +77,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -219,7 +227,21 @@ private fun QandilWeatherApp() {
     val todayRain = data?.daily?.firstOrNull()?.rainProbability ?: 0
     val remainingMs = if (data != null) (nextRefreshAt - clock).coerceAtLeast(0L) else 0L
 
-    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(palette.top, palette.bottom)))) {
+    val atmosphereAccent = weatherAccent(weather?.weatherCode ?: 0)
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(
+                listOf(palette.top, lerp(palette.top, palette.bottom, 0.44f), palette.bottom)
+            )
+        )
+    ) {
+        Box(
+            Modifier.fillMaxWidth().height(230.dp).background(
+                Brush.verticalGradient(
+                    listOf(atmosphereAccent.copy(alpha = 0.20f), Color.Transparent)
+                )
+            )
+        )
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = 12.dp).padding(top = 8.dp, bottom = 16.dp)
@@ -409,31 +431,154 @@ private fun NotificationMonitorBar(probability: Int, time: String?, todayProbabi
 
 @Composable
 private fun WeatherHero(data: WeatherSnapshot) {
+    val transition = rememberInfiniteTransition(label = "qandil-weather-icon")
+    val iconScale by transition.animateFloat(
+        initialValue = 0.97f,
+        targetValue = 1.03f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = FastOutSlowInEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "weather-icon-scale"
+    )
+    val accent = weatherAccent(data.weatherCode)
+    val today = data.daily.firstOrNull()
+    val high = today?.maxTemperature?.roundToInt() ?: 0
+    val low = today?.minTemperature?.roundToInt() ?: 0
+    val shape = RoundedCornerShape(26.dp)
+
     Column(
-        Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        Color.White.copy(alpha = 0.20f),
+                        accent.copy(alpha = 0.20f),
+                        Color.White.copy(alpha = 0.075f)
+                    )
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.20f), shape)
+            .padding(horizontal = 17.dp, vertical = 16.dp)
     ) {
-        Text(data.city.name, color = Color.White, fontSize = 31.sp, fontWeight = FontWeight.Normal)
-        if (data.city.subtitle.isNotBlank()) Text(data.city.subtitle, color = Color.White.copy(alpha = .76f), fontSize = 13.sp)
-        Text(weatherIcon(data.weatherCode), fontSize = 53.sp, modifier = Modifier.padding(top = 7.dp))
-        Text(fa(data.temperature.roundToInt()) + "°", color = Color.White, fontSize = 88.sp, fontWeight = FontWeight.ExtraLight, lineHeight = 94.sp)
-        Text(weatherDescription(data.weatherCode), color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
-        Text(
-            "بیشینه " + fa(data.daily.firstOrNull()?.maxTemperature?.roundToInt() ?: 0) + "°   کمینه " + fa(data.daily.firstOrNull()?.minTemperature?.roundToInt() ?: 0) + "°",
-            color = Color.White.copy(alpha = .9f), fontSize = 16.sp, modifier = Modifier.padding(top = 3.dp)
-        )
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    data.city.name,
+                    color = Color.White,
+                    fontSize = 24.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (data.city.subtitle.isNotBlank()) {
+                    Text(
+                        data.city.subtitle,
+                        color = Color.White.copy(alpha = 0.72f),
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Text(
+                    weatherDescription(data.weatherCode),
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.padding(top = 9.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(Color.White.copy(alpha = 0.13f))
+                        .padding(horizontal = 11.dp, vertical = 6.dp)
+                )
+            }
+            Text(
+                weatherIcon(data.weatherCode),
+                fontSize = 52.sp,
+                modifier = Modifier.padding(start = 8.dp).graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                }
+            )
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(top = 7.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            Text(
+                fa(data.temperature.roundToInt()) + "°",
+                color = Color.White,
+                fontSize = 70.sp,
+                fontWeight = FontWeight.ExtraLight,
+                lineHeight = 76.sp
+            )
+            Column(Modifier.padding(start = 10.dp, bottom = 11.dp)) {
+                Text("دمای فعلی", color = Color.White.copy(alpha = 0.78f), fontSize = 11.sp)
+                Text(
+                    "حس واقعی " + fa(data.feelsLike.roundToInt()) + "°",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            HeroTemperatureMetric("بیشینه امروز", fa(high) + "°", Color(0xFFFFD18A), Modifier.weight(1f))
+            HeroTemperatureMetric("کمینه امروز", fa(low) + "°", Color(0xFF9EDFFF), Modifier.weight(1f))
+        }
     }
 }
 
 @Composable
-private fun WeatherCard(title: String, content: @Composable () -> Unit) {
-    Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clip(RoundedCornerShape(20.dp))
-            .background(Color.White.copy(alpha = .18f))
-            .padding(start = 14.dp, end = 14.dp, top = 11.dp, bottom = 12.dp)
+private fun HeroTemperatureMetric(
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier.clip(RoundedCornerShape(15.dp))
+            .background(Color.White.copy(alpha = 0.105f))
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Text(title, color = Color.White.copy(alpha = .83f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(6.dp))
+        Box(Modifier.size(7.dp).clip(CircleShape).background(accent))
+        Column(Modifier.padding(start = 8.dp)) {
+            Text(label, color = Color.White.copy(alpha = 0.70f), fontSize = 10.sp)
+            Text(value, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+private fun weatherAccent(code: Int): Color = when (code) {
+    0 -> Color(0xFFFFC46B)
+    1, 2 -> Color(0xFFB8DFFF)
+    3, 45, 48 -> Color(0xFFD8E1ED)
+    in 51..67, in 80..82 -> Color(0xFF8BD8F8)
+    in 71..77, 85, 86 -> Color(0xFFC9E9FF)
+    else -> Color(0xFFFFB38B)
+}
+
+@Composable
+private fun WeatherCard(title: String, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(21.dp)
+    Column(
+        Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.19f), Color.White.copy(alpha = 0.095f))
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.13f), shape)
+            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 13.dp)
+    ) {
+        Text(title, color = Color.White.copy(alpha = .90f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(7.dp))
         content()
     }
 }
@@ -686,13 +831,35 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
 @Composable
 private fun HourlyForecast(hours: List<HourForecast>) {
     WeatherCard("🕐 پیش‌بینی ساعتی") {
-        Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             hours.forEachIndexed { index, hour ->
-                Column(Modifier.width(58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(if (index == 0) "اکنون" else formatTime(hour.time), color = Color.White.copy(alpha = .84f), fontSize = 11.sp)
-                    Text(weatherIcon(hour.weatherCode), fontSize = 24.sp, modifier = Modifier.padding(vertical = 5.dp))
-                    Text(fa(hour.temperature.roundToInt()) + "°", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(formatMillimeters(hour.precipitationMm) + " mm", color = Color(0xFFD2EDFF), fontSize = 9.sp, fontWeight = FontWeight.Medium)
+                Column(
+                    Modifier.width(62.dp).clip(RoundedCornerShape(15.dp))
+                        .background(Color.White.copy(alpha = 0.085f))
+                        .padding(horizontal = 6.dp, vertical = 9.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        if (index == 0) "اکنون" else formatTime(hour.time),
+                        color = Color.White.copy(alpha = .84f),
+                        fontSize = 10.sp
+                    )
+                    Text(weatherIcon(hour.weatherCode), fontSize = 23.sp, modifier = Modifier.padding(vertical = 5.dp))
+                    Text(
+                        fa(hour.temperature.roundToInt()) + "°",
+                        color = Color.White,
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        formatMillimeters(hour.precipitationMm) + " mm",
+                        color = Color(0xFFD2EDFF),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         }
@@ -706,7 +873,13 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double) {
         val high = days.maxOfOrNull { it.maxTemperature } ?: 40.0
         val span = (high - low).coerceAtLeast(1.0)
         days.forEachIndexed { index, day ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 7.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp)
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(if (index == 0) Color.White.copy(alpha = 0.105f) else Color.White.copy(alpha = 0.035f))
+                    .padding(horizontal = 9.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     if (index == 0) "امروز" else day.label(),
                     color = Color.White, fontSize = 13.sp,
@@ -809,9 +982,16 @@ private fun StatCard(
     modifier: Modifier = Modifier,
     progress: Double? = null
 ) {
+    val shape = RoundedCornerShape(19.dp)
     Column(
         modifier.padding(top = 9.dp).defaultMinSize(minHeight = 132.dp)
-            .clip(RoundedCornerShape(19.dp)).background(Color.White.copy(alpha = .18f))
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.18f), Color.White.copy(alpha = 0.085f))
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.12f), shape)
             .padding(horizontal = 12.dp, vertical = 11.dp)
     ) {
         Text(title, color = Color.White.copy(alpha = .82f), fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
