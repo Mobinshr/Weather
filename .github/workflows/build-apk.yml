@@ -210,7 +210,7 @@ jobs:
             - Kotlin + Jetpack Compose
             - امضای نهایی APK با طرح‌های V1، V2 و V3 و بررسی گواهی انتشار در CI
             - ثبت خطاهای بسته‌شدن ناگهانی و نمایش گزارش قابل کپی در اجرای بعدی
-            - طراحی کلاسیک، پیش‌بینی‌ها، نمودارها و هشدار بارش
+            - آیکون تازه و چیدمان فشرده‌تر با حفظ پیش‌بینی‌ها، نمودارها و هشدار بارش
           files: native-android/app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           make_latest: true
