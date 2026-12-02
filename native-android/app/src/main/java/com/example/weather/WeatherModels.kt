@@ -24,6 +24,51 @@ data class CityPlace(
     }
 }
 
+/**
+ * Offline aliases for nearby cities that can be missing from the remote geocoding index.
+ * Coordinates for Oshnavieh point to the city centre, not the county centroid.
+ */
+object KnownCitySearch {
+    private val entries = listOf(
+        CityPlace("ارومیه", "آذربایجان غربی", "ایران", 37.5527, 45.0761) to setOf(
+            "ارومیه", "اروميه", "اورمیه", "اورميه",
+            "urmia", "orumiyeh", "ourmieh", "oroumiyeh", "urmieh"
+        ),
+        CityPlace("اشنویه", "آذربایجان غربی", "ایران", 37.0397, 45.0983) to setOf(
+            "اشنویه", "اشنويە", "اوشنویه",
+            "Oshnavieh", "Oshnaviyeh", "Oshnavīeh", "Oshnavīyeh",
+            "Oshnaviye", "Oshnoviyeh", "Shino", "Şino", "شنۆ", "شینو"
+        )
+    )
+
+    fun findExact(query: String): CityPlace? {
+        val key = normalize(query)
+        if (key.isEmpty()) return null
+        return entries.firstOrNull { (_, aliases) ->
+            aliases.any { normalize(it) == key }
+        }?.first
+    }
+
+    fun find(query: String): CityPlace? {
+        val key = normalize(query)
+        if (key.length < 2) return null
+        return findExact(query) ?: entries.firstOrNull { (_, aliases) ->
+            aliases.any { alias ->
+                val aliasKey = normalize(alias)
+                key.length >= 3 && aliasKey.startsWith(key)
+            }
+        }?.first
+    }
+
+    internal fun normalize(value: String): String =
+        value.trim().lowercase(Locale.ROOT)
+            .replace('ي', 'ی')
+            .replace('ى', 'ی')
+            .replace('ك', 'ک')
+            .replace("‌", "")
+            .replace(Regex("[\\s\\-_'’]"), "")
+}
+
 data class HourForecast(
     val time: String,
     val temperature: Double,
