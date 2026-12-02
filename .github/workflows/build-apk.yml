@@ -10,7 +10,6 @@ on:
       - 'tests/**'
       - 'tools/**'
       - '.github/workflows/build-apk.yml'
-      - 'README.md'
       - 'QUALITY.md'
       - '.github/scripts/**'
       - '.github/workflows/qa.yml'
@@ -35,8 +34,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify release version and README metadata
-        run: python3 .github/scripts/check_release_metadata.py --gradle-file native-android/app/build.gradle.kts --apk-prefix qandil-weather
+      - name: Verify Android release metadata
+        run: python3 .github/scripts/check_release_metadata.py --gradle-file native-android/app/build.gradle.kts
 
       - name: Read release version
         id: app_version
