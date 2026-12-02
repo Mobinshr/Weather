@@ -15,8 +15,8 @@ android {
         applicationId = "com.example.weather"
         minSdk = 24
         targetSdk = 34
-        versionCode = 57
-        versionName = "3.6.25"
+        versionCode = 58
+        versionName = "3.6.26"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
     }
