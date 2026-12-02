@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Validate Android release metadata without tying product documentation to app versions."""
+"""Validate the Android version metadata used to build and publish the APK."""
 from __future__ import annotations
 
 import argparse
@@ -14,15 +14,6 @@ def main() -> int:
         "--gradle-file",
         required=True,
         help="Gradle file containing android.defaultConfig versionName/versionCode",
-    )
-    parser.add_argument(
-        "--readme",
-        default="README.md",
-        help="Product README, checked only when --apk-prefix is supplied",
-    )
-    parser.add_argument(
-        "--apk-prefix",
-        help="Optionally validate versioned release tag and APK filename in README.md",
     )
     args = parser.parse_args()
 
@@ -43,27 +34,6 @@ def main() -> int:
     if int(version_code) < 1:
         print("::error::versionCode must be a positive integer")
         return 1
-
-    if args.apk_prefix:
-        readme_path = Path(args.readme)
-        if not readme_path.is_file():
-            print(f"::error::Missing README file: {readme_path}")
-            return 1
-        if not re.fullmatch(r"[a-z0-9]+(?:-[a-z0-9]+)*", args.apk_prefix):
-            print("::error::--apk-prefix must be a lowercase hyphenated slug")
-            return 1
-
-        readme_text = readme_path.read_text(encoding="utf-8")
-        expected_tag = f"v{version_name}"
-        expected_apk = f"{args.apk_prefix}-v{version_name}.apk"
-        tag_match = re.search(r"(?m)^\*\*Release tag:\*\*\s*\`([^\`]+)\`\s*$", readme_text)
-        apk_match = re.search(r"(?m)^\*\*Release APK:\*\*\s*\`([^\`]+)\`\s*$", readme_text)
-        if not tag_match or tag_match.group(1) != expected_tag:
-            print(f"::error::README release tag must be {expected_tag}")
-            return 1
-        if not apk_match or apk_match.group(1) != expected_apk:
-            print(f"::error::README release APK must be {expected_apk}")
-            return 1
 
     print(f"Android release metadata verified: {version_name} (versionCode {version_code}).")
     return 0
