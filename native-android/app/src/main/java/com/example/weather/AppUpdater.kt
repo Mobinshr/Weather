@@ -90,26 +90,6 @@ internal object AppUpdateClient {
             val remoteVersionCode = capture(body, Regex("""(?m)^\s*(?:[-*]\s*)?(?:\*\*)?Version code:(?:\*\*)?\s*(\d+)\s*$"""))
                 ?.toLongOrNull()
 
-            val assets = release.optJSONArray("assets") ?: throw IOException("فایل نصب در انتشار پیدا نشد")
-            var apkAsset: JSONObject? = null
-            for (index in 0 until assets.length()) {
-                val item = assets.optJSONObject(index) ?: continue
-                if (item.optString("name") == "app-release.apk") {
-                    apkAsset = item
-                    break
-                }
-            }
-            val asset = apkAsset ?: throw IOException("فایل APK نسخهٔ جدید موجود نیست")
-            val downloadUrl = asset.optString("browser_download_url")
-            if (!downloadUrl.startsWith(DOWNLOAD_PREFIX)) {
-                throw SecurityException("نشانی دانلود معتبر نیست")
-            }
-
-            val sha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US)
-            if (!sha256.matches(Regex("[a-f0-9]{64}"))) {
-                throw IOException("امضای محتوایی APK در اطلاعات انتشار موجود نیست")
-            }
-
             @Suppress("DEPRECATION")
             val installed = context.packageManager.getPackageInfo(context.packageName, 0)
             val installedVersionCode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
@@ -124,6 +104,19 @@ internal object AppUpdateClient {
                 compareVersions(versionName, installed.versionName ?: "0") > 0
             }
             if (!isNewer) return@withContext null
+
+            // Prefer the APK filename declared by the release. Keep app-release.apk
+            // as a compatibility fallback for already-installed updater versions.
+            val asset = findApkAsset(release)
+            val downloadUrl = asset.optString("browser_download_url")
+            if (!downloadUrl.startsWith(DOWNLOAD_PREFIX)) {
+                throw SecurityException("نشانی دانلود معتبر نیست")
+            }
+
+            val sha256 = asset.optString("digest").removePrefix("sha256:").lowercase(Locale.US)
+            if (!sha256.matches(Regex("[a-f0-9]{64}"))) {
+                throw IOException("امضای محتوایی APK در اطلاعات انتشار موجود نیست")
+            }
 
             val notes = body.lineSequence()
                 .filterNot {
@@ -149,6 +142,30 @@ internal object AppUpdateClient {
         } finally {
             connection.disconnect()
         }
+    }
+
+    internal fun findApkAsset(release: JSONObject): JSONObject {
+        val assets = release.optJSONArray("assets")
+            ?: throw IOException("فایل نصب در انتشار پیدا نشد")
+        val availableAssets = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+
+        val declaredName = capture(
+            release.optString("body", ""),
+            Regex("""(?im)^\s*(?:[-*]\s*)?(?:\*\*)?APK file:(?:\*\*)?\s*(\S+\.apk)\s*$""")
+        )
+        val declaredAsset = declaredName?.let { name ->
+            availableAssets.firstOrNull { it.optString("name") == name }
+        }
+        val legacyAsset = availableAssets.firstOrNull {
+            it.optString("name") == "app-release.apk"
+        }
+        val apkAssets = availableAssets.filter {
+            it.optString("name").endsWith(".apk", ignoreCase = true) ||
+                it.optString("content_type") == "application/vnd.android.package-archive"
+        }
+
+        return declaredAsset ?: legacyAsset ?: apkAssets.singleOrNull()
+            ?: throw IOException("نام فایل APK در اطلاعات انتشار مشخص نیست")
     }
 
     private fun capture(source: String, pattern: Regex): String? =
