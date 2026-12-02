@@ -9,7 +9,7 @@
     <uses-feature android:name="android.hardware.location" android:required="false" />
 
     <application
-        android:name=".DiagnosticsApplication"
+        android:name=".QandilApplication"
         android:allowBackup="true"
         android:icon="@drawable/ic_launcher"
         android:roundIcon="@drawable/ic_launcher"
@@ -17,6 +17,10 @@
         android:supportsRtl="true"
         android:usesCleartextTraffic="false"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <!-- Sentry is initialized manually only after consent and when a DSN is configured. -->
+        <meta-data
+            android:name="io.sentry.auto-init"
+            android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true">

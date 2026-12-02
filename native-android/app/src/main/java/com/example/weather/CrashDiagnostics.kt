@@ -21,18 +21,9 @@ class QandilApplication : DiagnosticsApplication() {
     override fun onCreate() {
         super.onCreate()
 
-        // Install diagnostics before starting optional background services.
-        // An early WorkManager failure must not bypass crash reporting.
+        // Install diagnostics immediately. Optional WorkManager scheduling is
+        // deferred until the main screen is active, so it cannot block startup.
         installCrashHandler()
-
-        val rainAlertsEnabled = runCatching {
-            getSharedPreferences("qandil_native", Context.MODE_PRIVATE)
-                .getBoolean("rain_notifications", false)
-        }.getOrDefault(false)
-
-        if (rainAlertsEnabled) {
-            scheduleRainMonitoring(this)
-        }
     }
 
     private fun installCrashHandler() {
