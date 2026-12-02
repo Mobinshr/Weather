@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -235,7 +235,7 @@ internal fun AppUpdateControl() {
         if (checking) {
             CircularProgressIndicator(modifier = Modifier.size(19.dp), strokeWidth = 2.dp)
         } else {
-            Icon(Icons.Default.Refresh, contentDescription = "بررسی به‌روزرسانی")
+            Icon(Icons.Default.SystemUpdate, contentDescription = "بررسی به‌روزرسانی برنامه")
         }
     }
 
