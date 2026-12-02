@@ -73,7 +73,8 @@ data class HourForecast(
     val time: String,
     val temperature: Double,
     val rainProbability: Int,
-    val weatherCode: Int
+    val weatherCode: Int,
+    val precipitationMm: Double = 0.0
 )
 
 data class DayForecast(
@@ -130,7 +131,8 @@ data class WeatherSnapshot(
                 .put("time", it.time)
                 .put("temperature", it.temperature)
                 .put("rainProbability", it.rainProbability)
-                .put("weatherCode", it.weatherCode))
+                .put("weatherCode", it.weatherCode)
+                .put("precipitationMm", it.precipitationMm))
         }
         val dailyArray = JSONArray()
         daily.forEach {
@@ -180,7 +182,8 @@ data class WeatherSnapshot(
                     item.optString("time"),
                     item.optDouble("temperature", 0.0),
                     item.optInt("rainProbability").coerceIn(0, 100),
-                    item.optInt("weatherCode")
+                    item.optInt("weatherCode"),
+                    item.optDouble("precipitationMm", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 }
                 )
             }
             val dailyJson = json.optJSONArray("daily") ?: JSONArray()

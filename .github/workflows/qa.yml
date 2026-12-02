@@ -37,7 +37,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses || true
       - name: Install Android SDK packages
         run: $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --install "platform-tools" "platforms;android-35" "build-tools;35.0.0"
-      - name: Verify release version and README metadata
+      - name: Verify Android release metadata
         run: python3 .github/scripts/check_release_metadata.py --gradle-file native-android/app/build.gradle.kts
       - name: Set up Node.js 22
         uses: actions/setup-node@v4

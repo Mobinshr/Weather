@@ -10,7 +10,6 @@ on:
       - 'tests/**'
       - 'tools/**'
       - '.github/workflows/build-apk.yml'
-      - 'README.md'
       - 'QUALITY.md'
       - '.github/scripts/**'
       - '.github/workflows/qa.yml'
@@ -35,8 +34,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Verify release version and README metadata
-        run: python3 .github/scripts/check_release_metadata.py --gradle-file native-android/app/build.gradle.kts --apk-prefix qandil-weather
+      - name: Verify Android release metadata
+        run: python3 .github/scripts/check_release_metadata.py --gradle-file native-android/app/build.gradle.kts
 
       - name: Read release version
         id: app_version
@@ -160,17 +159,15 @@ jobs:
           test "$APK_SHA1" = "$KEY_SHA1"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.example.weather' versionCode='${EXPECTED_VERSION_CODE}' versionName='${EXPECTED_VERSION_NAME}'"
 
-      - name: Prepare versioned release APK
+      - name: Prepare the single versioned APK
         env:
           APK_NAME: ${{ steps.app_version.outputs.apk_name }}
-        run: cp native-android/app/build/outputs/apk/release/app-release.apk "native-android/app/build/outputs/apk/release/$APK_NAME"
+        run: mv native-android/app/build/outputs/apk/release/app-release.apk "native-android/app/build/outputs/apk/release/$APK_NAME"
 
       - uses: actions/upload-artifact@v4
         with:
           name: Qandil-Native-APK-${{ steps.app_version.outputs.name }}
-          path: |
-            native-android/app/build/outputs/apk/release/app-release.apk
-            native-android/app/build/outputs/apk/release/${{ steps.app_version.outputs.apk_name }}
+          path: native-android/app/build/outputs/apk/release/${{ steps.app_version.outputs.apk_name }}
           if-no-files-found: error
           retention-days: 30
 
@@ -178,7 +175,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.app_version.outputs.tag }}
-          name: Qandil Weather ${{ steps.app_version.outputs.tag }} (Native · V1 + V2 + V3 signatures)
+          name: Qandil Weather ${{ steps.app_version.outputs.tag }}
           body: |
             ## آب‌وهوای قندیل ${{ steps.app_version.outputs.name }}
 
@@ -189,15 +186,12 @@ jobs:
             - Version code: ${{ steps.app_version.outputs.code }}
             - Release tag: ${{ steps.app_version.outputs.tag }}
             - APK file: ${{ steps.app_version.outputs.apk_name }}
-            - Compatibility asset: app-release.apk
             - Minimum Android: 7.0 (API 24)
             - Kotlin + Jetpack Compose
             - امضای نهایی APK با طرح‌های V1، V2 و V3 و بررسی گواهی انتشار در CI
             - ثبت خطاهای بسته‌شدن ناگهانی و نمایش گزارش قابل کپی در اجرای بعدی
             - طراحی کلاسیک، پیش‌بینی‌ها، نمودارها و هشدار بارش
-          files: |
-            native-android/app/build/outputs/apk/release/app-release.apk
-            native-android/app/build/outputs/apk/release/${{ steps.app_version.outputs.apk_name }}
+          files: native-android/app/build/outputs/apk/release/${{ steps.app_version.outputs.apk_name }}
           overwrite_files: true
           make_latest: true
           fail_on_unmatched_files: true

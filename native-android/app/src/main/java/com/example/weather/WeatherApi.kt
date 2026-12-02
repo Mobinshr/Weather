@@ -20,7 +20,7 @@ object WeatherApi {
         val forecastUrl = "https://api.open-meteo.com/v1/forecast" +
             "?latitude=${city.latitude}&longitude=${city.longitude}" +
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,pressure_msl,is_day,precipitation,rain,showers" +
-            "&hourly=temperature_2m,precipitation_probability,weather_code" +
+            "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code" +
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset,precipitation_probability_max" +
             "&timezone=auto&forecast_days=7"
 
@@ -56,14 +56,16 @@ object WeatherApi {
         val times = hourlyJson.optJSONArray("time") ?: JSONArray()
         val temperatures = hourlyJson.optJSONArray("temperature_2m") ?: JSONArray()
         val probabilities = hourlyJson.optJSONArray("precipitation_probability") ?: JSONArray()
+        val precipitation = hourlyJson.optJSONArray("precipitation") ?: JSONArray()
         val codes = hourlyJson.optJSONArray("weather_code") ?: JSONArray()
-        val hourlySize = minOf(times.length(), temperatures.length(), probabilities.length(), codes.length())
+        val hourlySize = minOf(times.length(), temperatures.length(), probabilities.length(), precipitation.length(), codes.length())
         val hourly = (0 until hourlySize).map { index ->
             HourForecast(
                 times.optString(index),
                 temperatures.optDouble(index, 0.0),
                 probabilities.optDouble(index, 0.0).roundToInt().coerceIn(0, 100),
-                codes.optInt(index)
+                codes.optInt(index),
+                precipitation.optDouble(index, 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 }
             )
         }
 

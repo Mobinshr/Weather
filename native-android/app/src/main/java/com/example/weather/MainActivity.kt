@@ -27,6 +27,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -572,72 +573,109 @@ private fun TemperatureChart(hours: List<HourForecast>) {
 
 @Composable
 private fun PrecipitationChart(hours: List<HourForecast>) {
-    WeatherCard("💧 احتمال بارش در ۲۴ ساعت آینده") {
+    WeatherCard("🌧️ مقدار بارش در ۲۴ ساعت آینده") {
         if (hours.isEmpty()) {
-            Text("اطلاعات بارش در دسترس نیست", color = Color.White)
+            Text("اطلاعات مقدار بارش در دسترس نیست", color = Color.White)
         } else {
-            val peakHour = hours.maxByOrNull { it.rainProbability }
-            if (peakHour != null && peakHour.rainProbability > 0) {
-                Text(
-                    "بیشترین احتمال بارش: ساعت ${formatTime(peakHour.time)} · ${fa(peakHour.rainProbability)}٪",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-            } else {
-                Text(
-                    "در ۲۴ ساعت آینده احتمال بارش پیش‌بینی نشده است.",
-                    color = Color.White.copy(alpha = .88f),
-                    fontSize = 13.sp
-                )
+            val totalRain = hours.sumOf { it.precipitationMm.coerceAtLeast(0.0) }
+            val peakHour = hours.maxByOrNull { it.precipitationMm }
+            val peakAmount = peakHour?.precipitationMm?.coerceAtLeast(0.0) ?: 0.0
+            val peakIndex = hours.indexOf(peakHour)
+            val maxAmount = peakAmount.coerceAtLeast(0.1)
+
+            Text(
+                if (totalRain >= 0.1) "مقدار بارش پیش‌بینی‌شده برای هر ساعت"
+                else "در ۲۴ ساعت آینده بارش قابل‌توجهی پیش‌بینی نمی‌شود",
+                color = Color.White.copy(alpha = .88f),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Medium
+            )
+
+            Row(
+                Modifier.fillMaxWidth().padding(top = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                        .background(Color.White.copy(alpha = .11f))
+                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                ) {
+                    Text("مجموع ۲۴ ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(formatMillimeters(totalRain), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(" mm", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+                    }
+                    Text("بارش تجمعی", color = Color.White.copy(alpha = .64f), fontSize = 10.sp)
+                }
+                Column(
+                    Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
+                        .background(Color(0x263FC5F4))
+                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                ) {
+                    Text("بیشترین در یک ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(formatMillimeters(peakAmount), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(" mm", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+                    }
+                    Text(
+                        if (peakAmount >= 0.1 && peakHour != null) "ساعت " + formatTime(peakHour.time) else "بدون بارش",
+                        color = Color.White.copy(alpha = .64f),
+                        fontSize = 10.sp
+                    )
+                }
             }
 
-            Spacer(Modifier.height(12.dp))
-            Text(
-                "احتمال بارش در هر ساعت",
-                color = Color.White.copy(alpha = .76f),
-                fontSize = 11.sp
-            )
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(14.dp))
+            Text("مقدار بارش در هر ساعت · میلی‌متر", color = Color.White.copy(alpha = .72f), fontSize = 11.sp)
+            Spacer(Modifier.height(9.dp))
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 hours.forEachIndexed { index, hour ->
+                    val amount = hour.precipitationMm.coerceAtLeast(0.0)
+                    val barFraction = if (amount <= 0.0) 0f
+                        else (0.10 + 0.90 * (amount / maxAmount)).toFloat().coerceIn(0.10f, 1f)
                     Column(
-                        Modifier.width(78.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(Color.White.copy(alpha = .12f))
-                            .padding(horizontal = 8.dp, vertical = 10.dp),
+                        Modifier.width(61.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(if (index == peakIndex && peakAmount >= 0.1) Color(0x3346C7F5) else Color.White.copy(alpha = .075f))
+                            .padding(horizontal = 6.dp, vertical = 9.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            if (index == 0) "اکنون" else "ساعت " + formatTime(hour.time),
-                            color = Color.White.copy(alpha = .82f),
-                            fontSize = 10.sp,
-                            maxLines = 1
+                            formatMillimeters(amount),
+                            color = if (amount >= 0.1) Color(0xFFCCF1FF) else Color.White.copy(alpha = .65f),
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            fa(hour.rainProbability) + "٪",
-                            color = Color.White,
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 5.dp, bottom = 8.dp)
-                        )
+                        Text("mm", color = Color.White.copy(alpha = .55f), fontSize = 9.sp)
+                        Spacer(Modifier.height(7.dp))
                         Box(
-                            Modifier.fillMaxWidth().height(4.dp)
-                                .clip(CircleShape)
-                                .background(Color.White.copy(alpha = .18f))
+                            Modifier.width(31.dp).height(62.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color.White.copy(alpha = .10f)),
+                            contentAlignment = Alignment.BottomCenter
                         ) {
-                            if (hour.rainProbability > 0) {
+                            if (barFraction > 0f) {
                                 Box(
-                                    Modifier.fillMaxWidth(hour.rainProbability / 100f)
-                                        .height(4.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xFF9EDBFF))
+                                    Modifier.fillMaxWidth().fillMaxHeight(barFraction)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(
+                                            Brush.verticalGradient(
+                                                listOf(Color(0xFFB9EDFF), Color(0xFF54C5F5), Color(0xFF2587D5))
+                                            )
+                                        )
                                 )
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            if (index == 0) "اکنون" else formatTime(hour.time),
+                            color = Color.White.copy(alpha = .78f),
+                            fontSize = 10.sp,
+                            maxLines = 1
+                        )
                     }
                 }
             }
@@ -650,11 +688,11 @@ private fun HourlyForecast(hours: List<HourForecast>) {
     WeatherCard("🕐 پیش‌بینی ساعتی") {
         Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             hours.forEachIndexed { index, hour ->
-                Column(Modifier.width(48.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Column(Modifier.width(58.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(if (index == 0) "اکنون" else formatTime(hour.time), color = Color.White.copy(alpha = .84f), fontSize = 11.sp)
                     Text(weatherIcon(hour.weatherCode), fontSize = 24.sp, modifier = Modifier.padding(vertical = 7.dp))
                     Text(fa(hour.temperature.roundToInt()) + "°", color = Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
-                    Text(fa(hour.rainProbability) + "٪", color = Color(0xFFD2EDFF), fontSize = 10.sp)
+                    Text(formatMillimeters(hour.precipitationMm) + " mm", color = Color(0xFFD2EDFF), fontSize = 9.sp, fontWeight = FontWeight.Medium)
                 }
             }
         }
@@ -826,6 +864,12 @@ private fun faTime(value: String): String = value.map { char ->
 }.joinToString("")
 
 private fun fa(value: Int): String = faTime(value.toString())
+
+private fun formatMillimeters(value: Double): String {
+    val safeValue = if (value.isFinite()) value.coerceAtLeast(0.0) else 0.0
+    val formatted = String.format(Locale.US, "%.1f", safeValue).removeSuffix(".0")
+    return faTime(formatted.replace('.', '٫'))
+}
 
 private fun temperatureColor(value: Double): Color = when {
     value <= 5 -> Color(0xFF64B5F6)
