@@ -34,6 +34,8 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Verify in-app updater and APK release contract
+        run: python3 .github/scripts/check_updater_release_contract.py --updater-file native-android/app/src/main/java/com/example/weather/AppUpdater.kt --workflow-file .github/workflows/build-apk.yml
       - name: Verify Android release metadata
         run: python3 .github/scripts/check_release_metadata.py --gradle-file native-android/app/build.gradle.kts
 
