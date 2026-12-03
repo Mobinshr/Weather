@@ -1,6 +1,7 @@
 package com.example.weather
 
 import android.app.Activity
+import android.app.Application
 import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -17,7 +18,7 @@ import kotlin.system.exitProcess
  * Installs an early uncaught-exception handler and stores a local diagnostic
  * report. The report is shown with the platform UI on the next app launch.
  */
-class QandilApplication : DiagnosticsApplication() {
+class QandilApplication : Application() {
     override fun onCreate() {
         super.onCreate()
 
