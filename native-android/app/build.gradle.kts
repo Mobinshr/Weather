@@ -4,9 +4,6 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
-val sentryDsn = (project.findProperty("SENTRY_DSN") as String?)
-    ?: System.getenv("SENTRY_DSN").orEmpty()
-
 android {
     namespace = "com.example.weather"
     compileSdk = 35
@@ -18,7 +15,7 @@ android {
         versionCode = 59
         versionName = "3.6.27"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        buildConfigField("String", "SENTRY_DSN", "\"$sentryDsn\"")
+        buildConfigField("String", "SENTRY_DSN", "\"")
     }
 
     buildFeatures {
