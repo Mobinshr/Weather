@@ -274,12 +274,12 @@ fun weatherPalette(code: Int, isDay: Boolean): WeatherPalette {
         else -> "storm"
     }
     val values = when (kind) {
-        "clear" -> if (isDay) 0xFF2868C9 to 0xFF83C5F5 else 0xFF080F26 to 0xFF1C2D55
-        "partly" -> if (isDay) 0xFF376FB9 to 0xFF9BC8E8 else 0xFF101A35 to 0xFF263B67
-        "cloud" -> if (isDay) 0xFF64758B to 0xFFB0BECD else 0xFF111A2A to 0xFF2C394E
-        "rain" -> if (isDay) 0xFF3B5577 to 0xFF829DBD else 0xFF091322 to 0xFF1B2B43
-        "snow" -> if (isDay) 0xFF6684AA to 0xFFC9DDF0 else 0xFF111D35 to 0xFF344767
-        else -> if (isDay) 0xFF292B4D to 0xFF625C8A else 0xFF070814 to 0xFF201D3A
+        "clear" -> if (isDay) 0xFF23374B to 0xFF1B2C40 else 0xFF101A2B to 0xFF17263A
+        "partly" -> if (isDay) 0xFF27394B to 0xFF1F3043 else 0xFF111C2D to 0xFF1A2A3F
+        "cloud" -> if (isDay) 0xFF303B4A to 0xFF252F3F else 0xFF121A28 to 0xFF202C3E
+        "rain" -> if (isDay) 0xFF21364A to 0xFF1A2C40 else 0xFF0D1726 to 0xFF17263A
+        "snow" -> if (isDay) 0xFF2C4154 to 0xFF20354A else 0xFF142033 to 0xFF22344B
+        else -> if (isDay) 0xFF262D43 to 0xFF1D2940 else 0xFF0D1323 to 0xFF181C31
     }
     return WeatherPalette(
         androidx.compose.ui.graphics.Color(values.first),
