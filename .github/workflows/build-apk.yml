@@ -19,9 +19,6 @@ concurrency:
   group: qandil-weather-native-release
   cancel-in-progress: false
 
-env:
-  SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-
 permissions:
   contents: write
 
