@@ -24,7 +24,7 @@ class WeatherRepository(context: Context) {
     fun saveCity(city: CityPlace) {
         preferences.edit().putString(
             "last_city",
-            city.toJson().toString()
+            cityJson(city).toString()
         ).apply()
     }
 
@@ -40,7 +40,7 @@ class WeatherRepository(context: Context) {
             buildList {
                 for (index in 0 until array.length()) {
                     val item = array.optJSONObject(index) ?: continue
-                    val city = runCatching { CityPlace.fromJson(item) }.getOrNull() ?: continue
+                    val city = runCatching { cityFromJson(item) }.getOrNull() ?: continue
                     if (none { it.cacheKey == city.cacheKey }) add(city)
                 }
             }
@@ -60,6 +60,21 @@ class WeatherRepository(context: Context) {
         distinct.forEach { array.put(it.toJson()) }
         preferences.edit().putString(MANAGED_CITIES_KEY, array.toString()).apply()
     }
+
+    private fun cityJson(city: CityPlace): JSONObject = JSONObject()
+        .put("name", city.name)
+        .put("region", city.region)
+        .put("country", city.country)
+        .put("latitude", city.latitude)
+        .put("longitude", city.longitude)
+
+    private fun cityFromJson(json: JSONObject): CityPlace = CityPlace(
+        json.optString("name", "پیرانشهر"),
+        json.optString("region"),
+        json.optString("country"),
+        json.optDouble("latitude", 36.6959),
+        json.optDouble("longitude", 45.1413)
+    )
 
     fun notificationsEnabled(): Boolean = preferences.getBoolean("rain_notifications", false)
 
