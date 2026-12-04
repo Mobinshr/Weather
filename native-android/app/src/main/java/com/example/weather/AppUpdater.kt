@@ -297,6 +297,16 @@ private fun AppUpdateDialog(
         title = { Text("تغییرات نسخهٔ جدید") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Text(
+                    appDisplayText("نسخهٔ فعلی: " + BuildConfig.VERSION_NAME + " (کد " + BuildConfig.VERSION_CODE + ")"),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    appDisplayText("نسخهٔ جدید: " + info.versionName + " (کد " + (info.versionCode?.toString() ?: "—") + ")"),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
                 Text(appDisplayText(info.releaseNotes), style = MaterialTheme.typography.bodyMedium)
                 if (downloading) {
                     Spacer(Modifier.height(4.dp))
