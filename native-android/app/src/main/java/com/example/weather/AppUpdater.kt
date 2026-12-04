@@ -118,18 +118,7 @@ internal object AppUpdateClient {
                 throw IOException("امضای محتوایی APK در اطلاعات انتشار موجود نیست")
             }
 
-            val notes = body.lineSequence()
-                .filterNot {
-                    val line = it.trim().removePrefix("- ").removePrefix("* ").replace("**", "").trim()
-                    line.startsWith("App version:") ||
-                        line.startsWith("Version code:") ||
-                        line.startsWith("Package:") ||
-                        line.startsWith("Minimum Android:") ||
-                        line.startsWith("Commit:")
-                }
-                .joinToString("\n")
-                .trim()
-                .ifBlank { "بهبود عملکرد و رفع اشکال‌های برنامه." }
+            val notes = extractReleaseNotes(body)
 
             AppUpdateInfo(
                 versionName = versionName,
@@ -142,6 +131,44 @@ internal object AppUpdateClient {
         } finally {
             connection.disconnect()
         }
+    }
+
+    internal fun extractReleaseNotes(body: String): String {
+        val lines = body.lineSequence().toList()
+        val changesHeaderIndex = lines.indexOfFirst { line ->
+            line.trim().matches(
+                Regex("""#{1,6}\s*(?:تغییرات|changes|what's changed)\s*""", RegexOption.IGNORE_CASE)
+            )
+        }
+
+        if (changesHeaderIndex >= 0) {
+            val changes = lines.drop(changesHeaderIndex + 1)
+                .takeWhile { !it.trim().startsWith("#") }
+                .joinToString("\n")
+                .trim()
+            if (changes.isNotBlank()) return changes
+        }
+
+        // Older Releases do not have a dedicated changes section. Keep user-facing
+        // changes while hiding release metadata and implementation details.
+        return lines.map { it.trim() }
+            .filter { line ->
+                val normalized = line.removePrefix("- ").removePrefix("* ").replace("**", "").trim()
+                line.isNotBlank() &&
+                    !line.startsWith("#") &&
+                    normalized.isNotBlank() &&
+                    !normalized.startsWith("App version:") &&
+                    !normalized.startsWith("Version code:") &&
+                    !normalized.startsWith("Package:") &&
+                    !normalized.startsWith("Minimum Android:") &&
+                    !normalized.startsWith("Release tag:") &&
+                    !normalized.startsWith("APK file:") &&
+                    !normalized.startsWith("Commit:") &&
+                    !normalized.equals("Kotlin + Jetpack Compose", ignoreCase = true) &&
+                    !normalized.startsWith("امضای نهایی APK")
+            }
+            .joinToString("\n")
+            .ifBlank { "بهبود عملکرد و رفع اشکال‌های برنامه." }
     }
 
     internal fun findApkAsset(release: JSONObject): JSONObject {
@@ -190,11 +217,6 @@ internal fun AppUpdateControl() {
         context.getSharedPreferences("app_update_preferences", Context.MODE_PRIVATE)
     }
     val scope = rememberCoroutineScope()
-    val currentVersionName = remember(context) {
-        runCatching {
-            context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "نامشخص"
-        }.getOrDefault("نامشخص")
-    }
     var checking by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
     var feedbackMessage by remember { mutableStateOf<String?>(null) }
@@ -242,7 +264,6 @@ internal fun AppUpdateControl() {
     updateInfo?.let { info ->
         AppUpdateDialog(
             info = info,
-            currentVersionName = currentVersionName,
             onDismiss = { updateInfo = null }
         )
     }
@@ -262,7 +283,6 @@ internal fun AppUpdateControl() {
 @Composable
 private fun AppUpdateDialog(
     info: AppUpdateInfo,
-    currentVersionName: String,
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -274,12 +294,9 @@ private fun AppUpdateDialog(
 
     AlertDialog(
         onDismissRequest = { if (!downloading) onDismiss() },
-        title = { Text("نسخهٔ جدید " + UPDATE_APP_NAME) },
+        title = { Text("تغییرات نسخهٔ جدید") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text("نسخهٔ فعلی: " + currentVersionName)
-                Text("نسخهٔ جدید: " + info.versionName, color = MaterialTheme.colorScheme.primary)
-                Text("تغییرات این نسخه", style = MaterialTheme.typography.titleSmall)
                 Text(info.releaseNotes, style = MaterialTheme.typography.bodyMedium)
                 if (downloading) {
                     Spacer(Modifier.height(4.dp))
@@ -298,11 +315,6 @@ private fun AppUpdateDialog(
                     Text(statusText, color = MaterialTheme.colorScheme.primary)
                 }
                 errorText?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Text(
-                    "پس از دانلود، نصب از طریق پنجرهٔ رسمی اندروید انجام می‌شود و تأیید نهایی با شماست.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         },
         confirmButton = {

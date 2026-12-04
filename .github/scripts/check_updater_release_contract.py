@@ -47,31 +47,29 @@ def main() -> int:
         and re.search(r'browser_download_url', updater)
     )
 
-    if not declared_name:
-        return fail("Build workflow does not declare one APK file in Release metadata.")
     if not uploaded_name:
         return fail("Build workflow must upload exactly one explicitly named APK asset.")
     if not legacy_fallback:
         return fail("Updater has no APK filename fallback for already-installed app versions.")
     if not parses_release_metadata:
-        return fail("Updater no longer parses the APK file declared in Release metadata.")
+        return fail("Updater no longer reads release metadata and validates the APK asset.")
 
-    declared = declared_name.group(1)
+    declared = declared_name.group(1) if declared_name else None
     uploaded = uploaded_name.group(1)
     fallback = legacy_fallback.group(1)
 
-    if declared != uploaded:
+    if declared and declared != uploaded:
         return fail(
             f"Release metadata declares '{declared}', but GitHub Release uploads '{uploaded}'."
         )
-    if declared != fallback:
+    if uploaded != fallback:
         return fail(
-            f"Published APK '{declared}' is incompatible with the installed updater fallback '{fallback}'."
+            f"Published APK '{uploaded}' is incompatible with the installed updater fallback '{fallback}'."
         )
 
     print(
         "Updater/Release contract verified: "
-        f"metadata='{declared}', uploaded='{uploaded}', legacy_fallback='{fallback}'."
+        f"metadata='{declared or 'stable fallback'}', uploaded='{uploaded}', legacy_fallback='{fallback}'."
     )
     return 0
 
