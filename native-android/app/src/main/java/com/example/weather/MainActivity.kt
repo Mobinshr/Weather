@@ -2139,8 +2139,10 @@ internal fun sendRainNotifications(context: Context, weather: WeatherSnapshot) {
 }
 
 private fun postRainNotification(context: Context, id: Int, title: String, message: String) {
-    val displayedTitle = appDisplayText(title)
-    val displayedMessage = appDisplayText(message)
+    val preferences = context.getSharedPreferences("qandil_native", Context.MODE_PRIVATE)
+    val language = preferences.getString("app_language", "fa") ?: "fa"
+    val displayedTitle = faTime(AppLanguage.text(title, language))
+    val displayedMessage = faTime(AppLanguage.text(message, language))
     val notification = NotificationCompat.Builder(context, "qandil_rain")
         .setSmallIcon(R.drawable.ic_stat_weather)
         .setContentTitle(displayedTitle)
