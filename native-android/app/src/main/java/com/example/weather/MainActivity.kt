@@ -598,41 +598,45 @@ private fun QandilWeatherApp() {
                 }
             }
             if (menuVisible) {
-                Box(
-                    Modifier.fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.20f))
-                        .clickable { menuVisible = false }
-                )
-                Column(
-                    Modifier.align(Alignment.TopStart)
-                        .padding(start = 12.dp, top = 56.dp)
-                        .width(226.dp)
-                        .clip(RoundedCornerShape(24.dp))
-                        .background(Color(0xF222252B))
-                        .padding(horizontal = 18.dp, vertical = 7.dp)
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            menuVisible = false
-                            activeScreen = "cities"
-                            query = ""
-                            suggestions = emptyList()
-                        }.padding(vertical = 15.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("مدیریت شهرها", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
-                    }
-                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.13f)))
-                    Row(
-                        Modifier.fillMaxWidth().clickable {
-                            menuVisible = false
-                            activeScreen = "settings"
-                        }.padding(vertical = 15.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("تنظیمات", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                Box(Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier.fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.16f))
+                            .clickable { menuVisible = false }
+                    )
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        Column(
+                            Modifier.align(Alignment.TopStart)
+                                .padding(start = 18.dp, top = 38.dp)
+                                .width(174.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xF222252B))
+                                .padding(horizontal = 13.dp, vertical = 4.dp)
+                        ) {
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    menuVisible = false
+                                    activeScreen = "cities"
+                                    query = ""
+                                    suggestions = emptyList()
+                                }.padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("مدیریت شهرها", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            }
+                            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.13f)))
+                            Row(
+                                Modifier.fillMaxWidth().clickable {
+                                    menuVisible = false
+                                    activeScreen = "settings"
+                                }.padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.End,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text("تنظیمات", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                            }
+                        }
                     }
                 }
             }
