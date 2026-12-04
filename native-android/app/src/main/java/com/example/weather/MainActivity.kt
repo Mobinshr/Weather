@@ -101,6 +101,11 @@ private const val RAIN_ALERT_THRESHOLD = 60
 private const val TODAY_RAIN_THRESHOLD = 70
 private const val RAIN_WINDOW_HOURS = 6
 
+private object NumberDisplay {
+    @Volatile
+    var usePersianDigits: Boolean = true
+}
+
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -126,6 +131,12 @@ private fun QandilWeatherApp() {
     var status by remember { mutableStateOf("در حال آماده‌سازی") }
     var query by remember { mutableStateOf("") }
     var suggestions by remember { mutableStateOf<List<CityPlace>>(emptyList()) }
+    val displayPreferences = remember {
+        context.getSharedPreferences("qandil_native", Context.MODE_PRIVATE)
+    }
+    var persianDigits by remember {
+        mutableStateOf(displayPreferences.getBoolean("persian_digits", true))
+    }
     var refreshKey by remember { mutableStateOf(0) }
     var notificationsEnabled by remember { mutableStateOf(repository.notificationsEnabled()) }
     var isOnline by remember { mutableStateOf(hasInternet(context)) }
@@ -134,6 +145,7 @@ private fun QandilWeatherApp() {
     val palette = weatherPalette(weather?.weatherCode ?: 0, weather?.isDay ?: true)
 
     SideEffect {
+        NumberDisplay.usePersianDigits = persianDigits
         (context as? ComponentActivity)?.window?.let { window ->
             window.statusBarColor = palette.top.toArgbInt()
             window.navigationBarColor = palette.bottom.toArgbInt()
@@ -193,7 +205,7 @@ private fun QandilWeatherApp() {
             status = when {
                 !hasInternet(context) -> "نمایش اطلاعات ذخیره‌شده · آفلاین"
                 age > REFRESH_INTERVAL_MS -> "نمایش آخرین اطلاعات ذخیره‌شده"
-                else -> "آخرین دریافت: " + SimpleDateFormat("HH:mm", Locale("fa", "IR")).format(Date(loaded.fetchedAt))
+                else -> "آخرین دریافت: " + formatClock(Date(loaded.fetchedAt))
             }
             if (notificationsEnabled) sendRainNotifications(context, loaded)
         } catch (exception: Exception) {
@@ -275,7 +287,12 @@ private fun QandilWeatherApp() {
                     }
                 },
                 onRefresh = { refreshKey++ },
-                loading = loading
+                loading = loading,
+                persianDigits = persianDigits,
+                onPersianDigitsChange = { selected ->
+                    persianDigits = selected
+                    displayPreferences.edit().putBoolean("persian_digits", selected).apply()
+                }
             )
 
             if (suggestions.isNotEmpty()) {
@@ -521,9 +538,12 @@ private fun SearchToolbar(
     onLocation: () -> Unit,
     onNotifications: () -> Unit,
     onRefresh: () -> Unit,
-    loading: Boolean
+    loading: Boolean,
+    persianDigits: Boolean,
+    onPersianDigitsChange: (Boolean) -> Unit
 ) {
     var expanded by remember { mutableStateOf(false) }
+    var settingsExpanded by remember { mutableStateOf(false) }
 
     Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
         // Keep the launcher at the physical top-left, independent of the app language.
@@ -597,6 +617,67 @@ private fun SearchToolbar(
 
                     Spacer(Modifier.height(9.dp))
                     Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(Color.White.copy(alpha = 0.075f))
+                            .clickable { settingsExpanded = !settingsExpanded }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("⚙", color = Color.White, fontSize = 17.sp)
+                        Text(
+                            "تنظیمات",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            if (settingsExpanded) "بستن" else "نمایش",
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    if (settingsExpanded) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "نمایش اعداد",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "شیوه نمایش اعداد در برنامه",
+                                    color = Color.White.copy(alpha = 0.62f),
+                                    fontSize = 9.sp
+                                )
+                            }
+                            NumberStyleChip(
+                                label = "فارسی",
+                                sample = "۱۲۳",
+                                selected = persianDigits,
+                                onClick = { onPersianDigitsChange(true) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            NumberStyleChip(
+                                label = "لاتین",
+                                sample = "123",
+                                selected = !persianDigits,
+                                onClick = { onPersianDigitsChange(false) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(9.dp))
+                    Row(
                         Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
@@ -632,6 +713,47 @@ private fun SearchToolbar(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun NumberStyleChip(
+    label: String,
+    sample: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(12.dp)
+    Row(
+        modifier.clip(shape)
+            .background(
+                if (selected) Color(0xFF5C9CD1).copy(alpha = 0.34f)
+                else Color.White.copy(alpha = 0.075f)
+            )
+            .border(
+                1.dp,
+                if (selected) Color(0xFFB7DDFF).copy(alpha = 0.62f)
+                else Color.White.copy(alpha = 0.10f),
+                shape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            color = Color.White.copy(alpha = 0.90f),
+            fontSize = 10.sp
+        )
+        Text(
+            sample,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 5.dp)
+        )
     }
 }
 
@@ -1497,7 +1619,7 @@ private fun StatCard(
 private fun FooterInfo(status: String, online: Boolean, fetchedAt: Long, remainingMs: Long) {
     val minutes = remainingMs / 60_000L
     val seconds = (remainingMs % 60_000L) / 1_000L
-    val updateTime = SimpleDateFormat("HH:mm", Locale("fa", "IR")).format(Date(fetchedAt))
+    val updateTime = formatClock(Date(fetchedAt))
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("منبع داده: Open-Meteo", color = Color.White.copy(alpha = .65f), fontSize = 11.sp)
         Text("ساخته شده توسط mobin", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
@@ -1518,20 +1640,29 @@ private fun formatTime(value: String): String {
     return match?.value?.let { faTime(it) } ?: "—"
 }
 
-private fun faTime(value: String): String = value.map { char ->
-    when (char) {
-        '0' -> '۰'; '1' -> '۱'; '2' -> '۲'; '3' -> '۳'; '4' -> '۴'
-        '5' -> '۵'; '6' -> '۶'; '7' -> '۷'; '8' -> '۸'; '9' -> '۹'
-        else -> char
-    }
-}.joinToString("")
+private fun faTime(value: String): String {
+    if (!NumberDisplay.usePersianDigits) return value
+    return value.map { char ->
+        when (char) {
+            '0' -> '۰'; '1' -> '۱'; '2' -> '۲'; '3' -> '۳'; '4' -> '۴'
+            '5' -> '۵'; '6' -> '۶'; '7' -> '۷'; '8' -> '۸'; '9' -> '۹'
+            else -> char
+        }
+    }.joinToString("")
+}
 
 private fun fa(value: Int): String = faTime(value.toString())
+
+private fun formatClock(date: Date): String {
+    val locale = if (NumberDisplay.usePersianDigits) Locale("fa", "IR") else Locale.US
+    return faTime(SimpleDateFormat("HH:mm", locale).format(date))
+}
 
 private fun formatMillimeters(value: Double): String {
     val safeValue = if (value.isFinite()) value.coerceAtLeast(0.0) else 0.0
     val formatted = String.format(Locale.US, "%.1f", safeValue).removeSuffix(".0")
-    return faTime(formatted.replace('.', '٫'))
+    val decimalMark = if (NumberDisplay.usePersianDigits) '٫' else '.'
+    return faTime(formatted.replace('.', decimalMark))
 }
 
 private fun temperatureColor(value: Double): Color = when {
