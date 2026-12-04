@@ -615,14 +615,22 @@ private fun SettingsScreen(
     )) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 28.dp)) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                TextButton(onClick = onBack) { Text("‹  بازگشت", color = Color.White, fontSize = 14.sp) }
-                Spacer(Modifier.weight(1f))
-                Text("تنظیمات قندیل", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("تنظیمات قندیل", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onBack) {
+                        Text("بازگشت", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
+                    }
+                }
             }
-            Text("تنظیمات واقعی نمایش، واحدها و رفتار برنامه",
-                color = Color.White.copy(alpha = 0.68f), fontSize = 12.sp,
-                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
+            Text(
+                "تنظیمات واقعی نمایش، واحدها و رفتار برنامه",
+                color = Color.White.copy(alpha = 0.68f),
+                fontSize = 12.sp,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)
+            )
 
             WeatherCard("ظاهر و نمایش") {
                 SettingsChoiceRow("رنگ‌بندی برنامه", themeMode,

@@ -195,9 +195,7 @@ jobs:
           tag_name: ${{ steps.app_version.outputs.tag }}
           name: Qandil Weather ${{ steps.app_version.outputs.tag }}
           body: |
-            - افزودن تنظیمات واقعی برای پوسته، اندازه نوشته، واحدهای هواشناسی و بازه تازه‌سازی.
-            - امکان تنظیم آستانه هشدار بارش، مدیریت مکان و بازگردانی تنظیمات به حالت اولیه.
-            - ساده‌سازی گزینه‌های چیدمان صفحه اصلی و حذف کلیدهای نمایشی کم‌اهمیت.
+            - اصلاح سربرگ صفحه تنظیمات و هماهنگ‌سازی عنوان و دکمه بازگشت با چیدمان راست‌به‌چپ.
             - Package: com.example.weather
             - App version: ${{ steps.app_version.outputs.name }}
             - Version code: ${{ steps.app_version.outputs.code }}
