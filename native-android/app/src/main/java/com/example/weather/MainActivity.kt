@@ -762,16 +762,21 @@ private fun WeatherHeroIllustration(
                 center = moonCenter
             )
             drawCircle(Color(0xFFE9F2FF), 17.dp.toPx(), moonCenter)
+                drawCircle(
+                Color(0xFFD4E3F8).copy(alpha = 0.38f),
+                2.dp.toPx(),
+                Offset(moonCenter.x - 5.dp.toPx(), moonCenter.y - 4.dp.toPx())
+            )
             drawCircle(
-                Color(0xFF17283F),
-                15.dp.toPx(),
-                Offset(moonCenter.x + 8.dp.toPx(), moonCenter.y - 7.dp.toPx())
+                Color(0xFFD4E3F8).copy(alpha = 0.28f),
+                1.5.dp.toPx(),
+                Offset(moonCenter.x + 5.dp.toPx(), moonCenter.y + 5.dp.toPx())
             )
         }
 
         val cloudColor = Color(0xFFEAF4FF)
         val cloudShift = if (isClear) 0f else drift
-        if (!isClear || !isDay) {
+        if (!isClear) {
             val cloudBase = Offset(widthPx * 0.29f + cloudShift, heightPx * 0.53f)
             drawOval(
                 color = Color(0xFF8FA9C7).copy(alpha = 0.30f),
