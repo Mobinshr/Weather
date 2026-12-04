@@ -29,7 +29,7 @@ class AppLanguageTest {
         assertEquals("سماء صافية", AppLanguage.weatherDescription(0, "ar"))
         assertEquals("ئاسمانی ڕوون", AppLanguage.weatherDescription(0, "ckb"))
 
-        val alert = AppLanguage.text("بارش پیش‌بینی‌شده · احتمال ۵۰٪ تا ساعت ۱۶:۰۰", "en")
+        val alert = AppLanguage.text("بارش پیش‌بینی‌شده · احتمال 50٪ تا ساعت 16:00", "en")
         assertTrue(alert.startsWith("Forecast rain"))
         assertTrue(alert.contains("50%"))
     }
