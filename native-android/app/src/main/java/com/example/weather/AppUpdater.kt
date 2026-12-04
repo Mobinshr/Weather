@@ -257,7 +257,7 @@ internal fun AppUpdateControl() {
         if (checking) {
             CircularProgressIndicator(modifier = Modifier.size(19.dp), strokeWidth = 2.dp)
         } else {
-            Icon(Icons.Default.SystemUpdate, contentDescription = "بررسی به‌روزرسانی برنامه")
+            Icon(Icons.Default.SystemUpdate, contentDescription = appDisplayText("بررسی به‌روزرسانی برنامه"))
         }
     }
 
@@ -274,7 +274,7 @@ internal fun AppUpdateControl() {
             title = { Text(UPDATE_APP_NAME) },
             text = { Text(appDisplayText(message)) },
             confirmButton = {
-                TextButton(onClick = { feedbackMessage = null }) { Text("باشه") }
+                TextButton(onClick = { feedbackMessage = null }) { Text(appDisplayText("باشه")) }
             }
         )
     }
@@ -294,7 +294,7 @@ private fun AppUpdateDialog(
 
     AlertDialog(
         onDismissRequest = { if (!downloading) onDismiss() },
-        title = { Text("تغییرات نسخهٔ جدید") },
+        title = { Text(appDisplayText("تغییرات نسخهٔ جدید")) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
                 Text(
@@ -319,7 +319,7 @@ private fun AppUpdateDialog(
                     } else {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
-                    Text("در حال دریافت فایل نصب...")
+                    Text(appDisplayText("در حال دریافت فایل نصب..."))
                 }
                 if (statusText.isNotBlank()) {
                     Text(appDisplayText(statusText), color = MaterialTheme.colorScheme.primary)
@@ -359,11 +359,11 @@ private fun AppUpdateDialog(
                     }
                 }
             ) {
-                Text(if (downloading) "در حال دانلود..." else "دانلود و نصب")
+                Text(appDisplayText(if (downloading) "در حال دانلود..." else "دانلود و نصب"))
             }
         },
         dismissButton = {
-            TextButton(enabled = !downloading, onClick = onDismiss) { Text("بعداً") }
+            TextButton(enabled = !downloading, onClick = onDismiss) { Text(appDisplayText("بعداً")) }
         }
     )
 }
@@ -384,7 +384,7 @@ private suspend fun downloadAndInstall(
     val safeVersion = info.versionName.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
     val request = DownloadManager.Request(Uri.parse(info.downloadUrl))
         .setTitle(appDisplayText(UPDATE_APP_NAME + " " + info.versionName))
-        .setDescription("دریافت به‌روزرسانی برنامه")
+        .setDescription(appDisplayText("دریافت به‌روزرسانی برنامه"))
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         .setAllowedOverMetered(true)
         .setAllowedOverRoaming(false)
