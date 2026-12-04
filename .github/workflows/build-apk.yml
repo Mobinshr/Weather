@@ -197,8 +197,10 @@ jobs:
           body: |
             ## آب‌وهوای قندیل ${{ steps.app_version.outputs.name }}
 
-            حذف خودکار فایل APK دانلودشده پس از تأیید موفق نصب توسط اندروید.
+            ### تغییرات
+            - ساده‌سازی پنجرهٔ به‌روزرسانی داخلی؛ نمایش فقط فهرست تغییرات نسخه.
 
+            ### اطلاعات فنی
             - Package: com.example.weather
             - App version: ${{ steps.app_version.outputs.name }}
             - Version code: ${{ steps.app_version.outputs.code }}
@@ -207,9 +209,6 @@ jobs:
             - Minimum Android: 8.0 (API 26)
             - Kotlin + Jetpack Compose
             - امضای نهایی APK با طرح‌های V1، V2 و V3 و بررسی گواهی انتشار در CI
-            - ثبت خطاهای بسته‌شدن ناگهانی و نمایش گزارش قابل کپی در اجرای بعدی
-            - بازطراحی کارت اصلی دما و یکپارچه‌سازی کارت‌ها و پیش‌بینی‌ها
-            - پس‌زمینه پویا بر اساس وضعیت هوا، پالت شب عمیق‌تر و انیمیشن بسیار سبک نماد آب‌وهوا
           files: native-android/app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           make_latest: true
