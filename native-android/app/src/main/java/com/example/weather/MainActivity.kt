@@ -58,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -77,11 +78,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -520,35 +523,131 @@ private fun SearchToolbar(
     onRefresh: () -> Unit,
     loading: Boolean
 ) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-            .background(Color.White.copy(alpha = .19f))
-            .padding(start = 10.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444)))
-        Text("  🔍", fontSize = 15.sp)
-        Box(Modifier.weight(1f).padding(horizontal = 5.dp)) {
-            if (query.isEmpty()) Text("جستجوی شهر", color = Color.White.copy(alpha = .67f), fontSize = 14.sp)
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
-                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 40.dp)
-            )
+    var expanded by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        // Keep the launcher at the physical top-left, independent of the app language.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(46.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.10f)
+                                )
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.17f), RoundedCornerShape(15.dp))
+                        .clickable { expanded = !expanded },
+                    contentAlignment = Alignment.Center
+                ) {
+                    FourSquareMenuGlyph()
+                }
+            }
         }
-        IconButton(onClick = onLocation, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.Default.LocationOn, contentDescription = "موقعیت من", tint = Color.White)
+
+        if (expanded) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(0xE82E4058),
+                                    Color(0xD91B2B43)
+                                )
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .padding(start = 11.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("⌕", color = Color.White, fontSize = 23.sp)
+                        Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            if (query.isEmpty()) {
+                                Text("جستجوی شهر", color = Color.White.copy(alpha = .68f), fontSize = 13.sp)
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = onQueryChange,
+                                singleLine = true,
+                                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 40.dp)
+                            )
+                        }
+                        Box(
+                            Modifier.size(8.dp).clip(CircleShape)
+                                .background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444))
+                        )
+                    }
+
+                    Spacer(Modifier.height(9.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onLocation,
+                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                        ) {
+                            Icon(Icons.Default.LocationOn, contentDescription = "موقعیت من", tint = Color.White)
+                        }
+                        IconButton(
+                            onClick = onNotifications,
+                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                        ) {
+                            Icon(
+                                Icons.Default.Notifications,
+                                contentDescription = "اعلان بارش",
+                                tint = if (notificationsEnabled) Color(0xFFFFE082) else Color.White
+                            )
+                        }
+                        IconButton(
+                            onClick = onRefresh,
+                            enabled = !loading,
+                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "به‌روزرسانی", tint = Color.White)
+                        }
+                        AppUpdateControl()
+                    }
+                }
+            }
         }
-        IconButton(onClick = onNotifications, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.Default.Notifications, contentDescription = "اعلان بارش", tint = if (notificationsEnabled) Color(0xFFFFE082) else Color.White)
+    }
+}
+
+@Composable
+private fun FourSquareMenuGlyph() {
+    val tile = Modifier.size(7.dp).clip(RoundedCornerShape(2.dp))
+        .background(Color.White.copy(alpha = 0.96f))
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(tile)
+            Box(tile)
         }
-        IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.Default.Refresh, contentDescription = "به‌روزرسانی", tint = Color.White)
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(tile)
+            Box(tile)
         }
-        AppUpdateControl()
     }
 }
 
