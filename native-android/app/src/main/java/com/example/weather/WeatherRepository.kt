@@ -57,7 +57,7 @@ class WeatherRepository(context: Context) {
     fun saveManagedCities(cities: List<CityPlace>) {
         val distinct = cities.distinctBy { it.cacheKey }.take(MAX_MANAGED_CITIES)
         val array = JSONArray()
-        distinct.forEach { array.put(it.toJson()) }
+        distinct.forEach { array.put(cityJson(it)) }
         preferences.edit().putString(MANAGED_CITIES_KEY, array.toString()).apply()
     }
 
