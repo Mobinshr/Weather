@@ -326,6 +326,7 @@ private fun QandilWeatherApp() {
             status = "اعلان بارش فعال شد"
             data?.let { sendRainNotifications(context, it) }
         }
+        Unit
     }
     val onOptionChange: (String, Boolean) -> Unit = { key, enabled ->
         personalization[key] = enabled
@@ -1298,7 +1299,7 @@ private fun SunPathCard(data: WeatherSnapshot) {
                 val baseline = 88.dp
                 val arcHeight = 62.dp
                 val sunX = left + (right - left) * progress - 12.dp
-                val sunY = baseline - kotlin.math.sin(Math.PI * progress).toFloat() * arcHeight - 13.dp
+                val sunY = baseline - arcHeight * kotlin.math.sin(Math.PI * progress).toFloat() - 13.dp
 
                 Canvas(Modifier.fillMaxSize()) {
                     val startX = left.toPx()
@@ -1502,8 +1503,6 @@ private fun FooterInfo(
         if (showBrand) Text("ساخته شده توسط mobin", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
         if (showVersion) Text("نسخه برنامه: " + faTime(BuildConfig.VERSION_NAME), color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
     }
-}
-
 }
 
 private fun minutesFromTime(value: String): Int? {
