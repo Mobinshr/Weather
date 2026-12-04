@@ -69,6 +69,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -106,6 +107,7 @@ import kotlin.math.roundToInt
 
 private const val DEFAULT_REFRESH_INTERVAL_MINUTES = 5
 private const val DEFAULT_RAIN_ALERT_THRESHOLD = 60
+private const val MAX_MANAGED_CITIES = 12
 private const val RAIN_WINDOW_HOURS = 6
 
 internal object NumberDisplay {
@@ -151,6 +153,9 @@ private fun QandilWeatherApp() {
     val repository = remember { WeatherRepository(context) }
     val scope = rememberCoroutineScope()
     var city by remember { mutableStateOf(repository.loadSavedCity()) }
+    val savedCities = remember { mutableStateListOf<CityPlace>().apply { addAll(repository.loadManagedCities()) } }
+    var activeScreen by remember { mutableStateOf("home") }
+    var menuVisible by remember { mutableStateOf(false) }
     var weather by remember { mutableStateOf<WeatherSnapshot?>(null) }
     var loading by remember { mutableStateOf(true) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -189,7 +194,6 @@ private fun QandilWeatherApp() {
             }
         }
     }
-    var settingsVisible by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableStateOf(0) }
     var notificationsEnabled by remember { mutableStateOf(repository.notificationsEnabled()) }
     var isOnline by remember { mutableStateOf(hasInternet(context)) }
@@ -201,6 +205,41 @@ private fun QandilWeatherApp() {
         "ocean" -> WeatherPalette(Color(0xFF10283E), Color(0xFF1D4563))
         "violet" -> WeatherPalette(Color(0xFF211C38), Color(0xFF382B56))
         else -> weatherPalette
+    }
+
+    val onAddManagedCity: (CityPlace) -> String = { selected ->
+        when {
+            savedCities.any { it.cacheKey == selected.cacheKey } -> "این شهر قبلاً به فهرست اضافه شده است."
+            savedCities.size >= MAX_MANAGED_CITIES -> "حداکثر ۱۲ شهر قابل ذخیره است."
+            else -> {
+                savedCities.add(selected)
+                repository.saveManagedCities(savedCities.toList())
+                "شهر «" + selected.name + "» به فهرست اضافه شد."
+            }
+        }
+    }
+    val onSelectManagedCity: (CityPlace) -> Unit = { selected ->
+        if (savedCities.none { it.cacheKey == selected.cacheKey } && savedCities.size < MAX_MANAGED_CITIES) {
+            savedCities.add(selected)
+            repository.saveManagedCities(savedCities.toList())
+        }
+        city = selected
+        repository.saveCity(selected)
+        query = ""
+        suggestions = emptyList()
+        menuVisible = false
+        activeScreen = "home"
+    }
+    val onRemoveManagedCity: (CityPlace) -> Unit = { selected ->
+        if (savedCities.size > 1) {
+            val wasCurrent = city.cacheKey == selected.cacheKey
+            savedCities.removeAll { it.cacheKey == selected.cacheKey }
+            repository.saveManagedCities(savedCities.toList())
+            if (wasCurrent) {
+                city = savedCities.first()
+                repository.saveCity(city)
+            }
+        }
     }
 
     SideEffect {
@@ -221,7 +260,7 @@ private fun QandilWeatherApp() {
                     scope.launch {
                         status = "در حال تشخیص شهر…"
                         runCatching { WeatherApi.reverseGeocode(lat, lon) }
-                            .onSuccess { city = it; query = ""; suggestions = emptyList() }
+                            .onSuccess { onSelectManagedCity(it) }
                             .onFailure { status = "شهر پیدا شد؛ دریافت نام آن ممکن نشد" }
                     }
                 },
@@ -303,7 +342,7 @@ private fun QandilWeatherApp() {
     val nextRainTime = rainInfo?.second
     val todayRain = data?.daily?.firstOrNull()?.rainProbability ?: 0
     val remainingMs = if (data != null) (nextRefreshAt - clock).coerceAtLeast(0L) else 0L
-    val onLocation = {
+    val onLocation: () -> Unit = {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
         if (fine || coarse) {
@@ -311,7 +350,7 @@ private fun QandilWeatherApp() {
                 onLocation = { lat, lon ->
                     scope.launch {
                         runCatching { WeatherApi.reverseGeocode(lat, lon) }
-                            .onSuccess { city = it; query = ""; suggestions = emptyList() }
+                            .onSuccess { onSelectManagedCity(it) }
                             .onFailure { status = "نام شهر از موقعیت پیدا نشد" }
                     }
                 },
@@ -421,25 +460,22 @@ private fun QandilWeatherApp() {
         nextRefreshAt = System.currentTimeMillis() + DEFAULT_REFRESH_INTERVAL_MINUTES * 60_000L
     }
 
-    BackHandler(enabled = settingsVisible) { settingsVisible = false }
+    BackHandler(enabled = menuVisible || activeScreen != "home") {
+        if (menuVisible) {
+            menuVisible = false
+        } else {
+            activeScreen = "home"
+            query = ""
+            suggestions = emptyList()
+        }
+    }
 
     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = textScale)) {
-    if (settingsVisible) {
+    if (activeScreen == "settings") {
         SettingsScreen(
-            onBack = { settingsVisible = false },
-            query = query,
-            onQueryChange = { query = it },
-            suggestions = suggestions,
-            onCitySelected = {
-                city = it
-                query = ""
-                suggestions = emptyList()
-                settingsVisible = false
-            },
-            online = isOnline,
+            onBack = { activeScreen = "home" },
             notificationsEnabled = notificationsEnabled,
             loading = loading,
-            onLocation = onLocation,
             onNotifications = onNotifications,
             onRefresh = { refreshKey++ },
             persianDigits = persianDigits,
@@ -466,6 +502,20 @@ private fun QandilWeatherApp() {
             onOptionChange = onOptionChange,
             onResetSettings = onResetSettings
         )
+    } else if (activeScreen == "cities") {
+        CityManagementScreen(
+            onBack = { activeScreen = "home" },
+            cities = savedCities.toList(),
+            currentCityKey = city.cacheKey,
+            query = query,
+            onQueryChange = { query = it },
+            suggestions = suggestions,
+            online = isOnline,
+            onAddCity = onAddManagedCity,
+            onSelectCity = onSelectManagedCity,
+            onRemoveCity = onRemoveManagedCity,
+            onLocation = onLocation
+        )
     } else {
         val backgroundMiddle = lerp(palette.top, palette.bottom, 0.52f)
         Box(
@@ -477,7 +527,7 @@ private fun QandilWeatherApp() {
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 16.dp)
             ) {
-                MenuLauncher(onClick = { settingsVisible = true })
+                MenuLauncher(onClick = { menuVisible = true })
 
                 when {
                     data != null -> {
@@ -543,6 +593,45 @@ private fun QandilWeatherApp() {
                     }
                 }
             }
+            if (menuVisible) {
+                Box(
+                    Modifier.fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.20f))
+                        .clickable { menuVisible = false }
+                )
+                Column(
+                    Modifier.align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 56.dp)
+                        .width(226.dp)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Color(0xF222252B))
+                        .padding(horizontal = 18.dp, vertical = 7.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            menuVisible = false
+                            activeScreen = "cities"
+                            query = ""
+                            suggestions = emptyList()
+                        }.padding(vertical = 15.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("مدیریت شهرها", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.13f)))
+                    Row(
+                        Modifier.fillMaxWidth().clickable {
+                            menuVisible = false
+                            activeScreen = "settings"
+                        }.padding(vertical = 15.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("تنظیمات", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
+            }
         }
     }
     }
@@ -575,14 +664,8 @@ private fun MenuLauncher(onClick: () -> Unit) {
 @Composable
 private fun SettingsScreen(
     onBack: () -> Unit,
-    query: String,
-    onQueryChange: (String) -> Unit,
-    suggestions: List<CityPlace>,
-    onCitySelected: (CityPlace) -> Unit,
-    online: Boolean,
     notificationsEnabled: Boolean,
     loading: Boolean,
-    onLocation: () -> Unit,
     onNotifications: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     persianDigits: Boolean,
@@ -650,13 +733,17 @@ private fun SettingsScreen(
             }
 
             WeatherCard("واحدهای اندازه‌گیری") {
-                SettingsChoiceRow("دما", temperatureUnit, listOf("c" to "°C", "f" to "°F"), onTemperatureUnitChange)
+                SettingsChoiceRow("دما", temperatureUnit,
+                    listOf("c" to "°C", "f" to "°F"), onTemperatureUnitChange, expanded = true)
                 SettingsChoiceRow("سرعت باد", windUnit,
-                    listOf("kmh" to "km/h", "ms" to "m/s", "mph" to "mph"), onWindUnitChange)
+                    listOf("kmh" to "km/h", "ms" to "m/s", "mph" to "mph"),
+                    onWindUnitChange, expanded = true)
                 SettingsChoiceRow("بارش", precipitationUnit,
-                    listOf("mm" to "میلی‌متر", "in" to "اینچ"), onPrecipitationUnitChange)
+                    listOf("mm" to "میلی‌متر", "in" to "اینچ"),
+                    onPrecipitationUnitChange, expanded = true)
                 SettingsChoiceRow("فشار هوا", pressureUnit,
-                    listOf("hpa" to "hPa", "mmhg" to "mmHg"), onPressureUnitChange)
+                    listOf("hpa" to "hPa", "mmhg" to "mmHg"),
+                    onPressureUnitChange, expanded = true)
             }
 
             WeatherCard("تازه‌سازی اطلاعات") {
@@ -665,7 +752,7 @@ private fun SettingsScreen(
                     modifier = Modifier.padding(bottom = 6.dp))
                 SettingsChoiceRow("بازه تازه‌سازی", refreshIntervalMinutes.toString(),
                     listOf("5" to "۵ دقیقه", "10" to "۱۰ دقیقه", "15" to "۱۵ دقیقه", "30" to "۳۰ دقیقه"),
-                    { onRefreshIntervalChange(it.toInt()) })
+                    { onRefreshIntervalChange(it.toInt()) }, expanded = true)
                 SettingsActionButton("تازه‌سازی همین حالا", "↻", onRefresh, Modifier.fillMaxWidth(), enabled = !loading)
             }
 
@@ -677,31 +764,9 @@ private fun SettingsScreen(
                 )
                 SettingsChoiceRow("حداقل احتمال بارش", rainAlertThreshold.toString(),
                     listOf("30" to "۳۰٪", "40" to "۴۰٪", "50" to "۵۰٪", "60" to "۶۰٪", "70" to "۷۰٪", "80" to "۸۰٪", "90" to "۹۰٪"),
-                    { onRainThresholdChange(it.toInt()) })
+                    { onRainThresholdChange(it.toInt()) }, expanded = true, expandedColumns = 4)
                 Text("اعلان‌های پس‌زمینه ممکن است به‌دلیل محدودیت‌های باتری اندروید با کمی تأخیر ارسال شوند.",
                     color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
-            }
-
-            WeatherCard("شهر و موقعیت مکانی") {
-                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                    .background(Color.White.copy(alpha = 0.10f))
-                    .padding(start = 11.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Text("⌕", color = Color.White, fontSize = 23.sp)
-                    Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                        if (query.isEmpty()) Text("جستجوی شهر", color = Color.White.copy(alpha = .68f), fontSize = 13.sp)
-                        BasicTextField(
-                            value = query, onValueChange = onQueryChange, singleLine = true,
-                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
-                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 42.dp)
-                        )
-                    }
-                    Box(Modifier.size(8.dp).clip(CircleShape)
-                        .background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444)))
-                }
-                if (suggestions.isNotEmpty()) SearchSuggestions(suggestions, onCitySelected)
-                SettingsActionButton("استفاده از موقعیت فعلی", "⌖", onLocation, Modifier.fillMaxWidth())
             }
 
             WeatherCard("چیدمان صفحه اصلی") {
@@ -738,7 +803,7 @@ private fun SettingsScreen(
         AlertDialog(
             onDismissRequest = { confirmReset = false },
             title = { Text("بازگردانی تنظیمات؟") },
-            text = { Text("واحدها، ظاهر، بازه تازه‌سازی، هشدارها و چیدمان به حالت اولیه برمی‌گردند. شهر فعلی حفظ می‌شود.") },
+            text = { Text("واحدها، ظاهر، بازه تازه‌سازی، هشدارها و چیدمان به حالت اولیه برمی‌گردند. شهرهای ذخیره‌شده حفظ می‌شوند.") },
             confirmButton = {
                 TextButton(onClick = { onResetSettings(); confirmReset = false }) { Text("بازگردانی") }
             },
@@ -750,29 +815,186 @@ private fun SettingsScreen(
 }
 
 @Composable
+private fun CityManagementScreen(
+    onBack: () -> Unit,
+    cities: List<CityPlace>,
+    currentCityKey: String,
+    query: String,
+    onQueryChange: (String) -> Unit,
+    suggestions: List<CityPlace>,
+    online: Boolean,
+    onAddCity: (CityPlace) -> String,
+    onSelectCity: (CityPlace) -> Unit,
+    onRemoveCity: (CityPlace) -> Unit,
+    onLocation: () -> Unit
+) {
+    var message by remember { mutableStateOf("") }
+    Box(Modifier.fillMaxSize().background(
+        Brush.verticalGradient(listOf(Color(0xFF101A2B), Color(0xFF1D2D45), Color(0xFF243A55)))
+    )) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 28.dp)) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("مدیریت شهرها", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.weight(1f))
+                    TextButton(onClick = onBack) {
+                        Text("بازگشت", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
+                    }
+                }
+            }
+            Text(
+                "شهرهایی را که می‌خواهی آب‌وهوایشان را ببینی اضافه کن.",
+                color = Color.White.copy(alpha = 0.68f),
+                fontSize = 12.sp,
+                textAlign = TextAlign.End,
+                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)
+            )
+
+            WeatherCard("افزودن شهر") {
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                        .background(Color.White.copy(alpha = 0.10f))
+                        .padding(start = 11.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text("⌕", color = Color.White, fontSize = 23.sp)
+                    Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        if (query.isEmpty()) {
+                            Text("نام شهر را جستجو کن", color = Color.White.copy(alpha = .68f), fontSize = 13.sp)
+                        }
+                        BasicTextField(
+                            value = query,
+                            onValueChange = { onQueryChange(it); message = "" },
+                            singleLine = true,
+                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
+                        )
+                    }
+                    Box(Modifier.size(8.dp).clip(CircleShape)
+                        .background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444)))
+                }
+                if (suggestions.isNotEmpty()) {
+                    Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+                        suggestions.take(8).forEach { result ->
+                            Row(
+                                Modifier.fillMaxWidth().padding(vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                                    Text(faTime(result.name), color = Color.White, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                    if (result.subtitle.isNotBlank()) {
+                                        Text(faTime(result.subtitle), color = Color.White.copy(alpha = .62f), fontSize = 10.sp)
+                                    }
+                                }
+                                TextButton(onClick = { message = onAddCity(result) }) {
+                                    Text("＋ افزودن", color = Color(0xFFB7DDFF), fontSize = 12.sp)
+                                }
+                            }
+                            if (result != suggestions.take(8).last()) {
+                                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .08f)))
+                            }
+                        }
+                    }
+                }
+                if (message.isNotBlank()) {
+                    Text(message, color = Color(0xFFB7DDFF), fontSize = 11.sp,
+                        modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
+                }
+                SettingsActionButton(
+                    "افزودن موقعیت فعلی",
+                    "⌖",
+                    onLocation,
+                    Modifier.fillMaxWidth()
+                )
+                Text(
+                    "تا ۱۲ شهر را می‌توانی ذخیره کنی.",
+                    color = Color.White.copy(alpha = 0.52f),
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 5.dp)
+                )
+            }
+
+            WeatherCard("شهرهای ذخیره‌شده") {
+                cities.forEachIndexed { index, place ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 7.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(
+                            Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
+                                .clickable { onSelectCity(place) }
+                                .padding(horizontal = 8.dp, vertical = 8.dp)
+                        ) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text(faTime(place.name), color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                                if (place.cacheKey == currentCityKey) {
+                                    Text(
+                                        "اکنون",
+                                        color = Color(0xFFB7DDFF),
+                                        fontSize = 10.sp,
+                                        modifier = Modifier.padding(start = 8.dp)
+                                    )
+                                }
+                            }
+                            if (place.subtitle.isNotBlank()) {
+                                Text(faTime(place.subtitle), color = Color.White.copy(alpha = .60f), fontSize = 11.sp)
+                            }
+                        }
+                        if (cities.size > 1) {
+                            TextButton(onClick = { onRemoveCity(place) }) {
+                                Text("حذف", color = Color(0xFFFFC5B8), fontSize = 11.sp)
+                            }
+                        }
+                    }
+                    if (index != cities.lastIndex) {
+                        Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = .10f)))
+                    }
+                }
+                Text(
+                    "برای نمایش آب‌وهوای هر شهر، نام آن را انتخاب کن.",
+                    color = Color.White.copy(alpha = .55f),
+                    fontSize = 10.sp,
+                    modifier = Modifier.padding(top = 7.dp)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun SettingsChoiceRow(
     title: String,
     selected: String,
     options: List<Pair<String, String>>,
     onSelect: (String) -> Unit,
-    expanded: Boolean = false
+    expanded: Boolean = false,
+    expandedColumns: Int = 4
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
         Text(title, color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp)
         if (expanded) {
-            Row(
+            Column(
                 Modifier.fillMaxWidth().padding(top = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                options.forEach { (value, label) ->
-                    NumberStyleChip(
-                        label = label,
-                        sample = "",
-                        selected = value == selected,
-                        onClick = { onSelect(value) },
-                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                        large = true
-                    )
+                options.chunked(expandedColumns.coerceAtLeast(1)).forEach { rowOptions ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowOptions.forEach { (value, label) ->
+                            NumberStyleChip(
+                                label = label,
+                                sample = "",
+                                selected = value == selected,
+                                onClick = { onSelect(value) },
+                                modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                                large = true
+                            )
+                        }
+                    }
                 }
             }
         } else {
