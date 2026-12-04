@@ -1626,7 +1626,7 @@ private fun FooterInfo(status: String, online: Boolean, fetchedAt: Long, remaini
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("منبع داده: Open-Meteo", color = Color.White.copy(alpha = .65f), fontSize = 11.sp)
         Text("ساخته شده توسط mobin", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
-        Text("نسخه برنامه: " + BuildConfig.VERSION_NAME, color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+        Text("نسخه برنامه: " + faTime(BuildConfig.VERSION_NAME), color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
