@@ -504,7 +504,11 @@ private fun QandilWeatherApp() {
         )
     } else if (activeScreen == "cities") {
         CityManagementScreen(
-            onBack = { activeScreen = "home" },
+            onBack = {
+                activeScreen = "home"
+                query = ""
+                suggestions = emptyList()
+            },
             cities = savedCities.toList(),
             currentCityKey = city.cacheKey,
             query = query,
