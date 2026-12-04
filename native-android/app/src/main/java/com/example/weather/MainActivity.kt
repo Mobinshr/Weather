@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -340,6 +341,8 @@ private fun QandilWeatherApp() {
         use24Hour = selected
         displayPreferences.edit().putBoolean("use_24_hour_clock", selected).apply()
     }
+
+    BackHandler(enabled = settingsVisible) { settingsVisible = false }
 
     if (settingsVisible) {
         SettingsScreen(
@@ -748,7 +751,7 @@ private fun RainBanner(cityName: String, probability: Int, peakTime: String) {
     ) {
         Text("🌧️", fontSize = 25.sp)
         Column(Modifier.padding(start = 10.dp)) {
-            Text("هشدار بارش · " + cityName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(faTime("هشدار بارش · " + cityName), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Text("احتمال بارش تا ساعت " + peakTime + " به " + fa(probability) + "٪ می‌رسد. آماده باشید.", color = Color.White.copy(alpha = .9f), fontSize = 12.sp)
         }
     }
@@ -801,7 +804,7 @@ private fun WeatherHero(
                 modifier = Modifier.size(19.dp)
             )
             Text(
-                data.city.name,
+                faTime(data.city.name),
                 color = Color.White,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1521,6 +1524,8 @@ private fun formatTime(value: String): String {
     val suffix = if (hour < 12) "AM" else "PM"
     return faTime(String.format(Locale.US, "%02d:%02d %s", displayHour, minute, suffix))
 }
+
+internal fun appDisplayText(value: String): String = faTime(value)
 
 private fun faTime(value: String): String {
     val latin = value.map { char ->
