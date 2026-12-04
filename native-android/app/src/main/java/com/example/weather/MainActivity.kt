@@ -105,7 +105,7 @@ private const val RAIN_ALERT_THRESHOLD = 60
 private const val TODAY_RAIN_THRESHOLD = 70
 private const val RAIN_WINDOW_HOURS = 6
 
-private object NumberDisplay {
+internal object NumberDisplay {
     @Volatile
     var usePersianDigits: Boolean = true
 
@@ -1652,11 +1652,13 @@ internal fun sendRainNotifications(context: Context, weather: WeatherSnapshot) {
 }
 
 private fun postRainNotification(context: Context, id: Int, title: String, message: String) {
+    val displayedTitle = appDisplayText(title)
+    val displayedMessage = appDisplayText(message)
     val notification = NotificationCompat.Builder(context, "qandil_rain")
         .setSmallIcon(R.drawable.ic_stat_weather)
-        .setContentTitle(title)
-        .setContentText(message)
-        .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+        .setContentTitle(displayedTitle)
+        .setContentText(displayedMessage)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(displayedMessage))
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setAutoCancel(true)
         .build()
