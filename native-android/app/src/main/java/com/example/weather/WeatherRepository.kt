@@ -47,10 +47,11 @@ class WeatherRepository(context: Context) {
         }.getOrDefault(emptyList()).toMutableList()
 
         val activeCity = loadSavedCity()
-        if (parsed.none { it.cacheKey == activeCity.cacheKey }) parsed.add(0, activeCity)
+        val activeCityMissing = parsed.none { it.cacheKey == activeCity.cacheKey }
+        if (activeCityMissing) parsed.add(0, activeCity)
         if (parsed.isEmpty()) parsed.add(activeCity)
         val result = parsed.take(MAX_MANAGED_CITIES)
-        if (result != parsed) saveManagedCities(result)
+        if (activeCityMissing || result != parsed) saveManagedCities(result)
         return result
     }
 
