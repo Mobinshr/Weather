@@ -401,25 +401,46 @@ private fun QandilWeatherApp() {
                             NotificationMonitorBar(nextRainProbability, nextRainTime?.let { formatTime(it) }, todayRain)
                         }
                         if (personalization["showWeeklyForecast"] != false) {
+                            WeatherSectionDivider()
                             WeeklyForecast(data.daily, data.temperature, personalization["showWeeklyGraph"] != false)
                         }
-                        if (personalization["showWeatherStats"] != false) WeatherStats(data)
+                        if (personalization["showWeatherStats"] != false) {
+                            WeatherSectionDivider()
+                            WeatherStats(data)
+                        }
                         if (personalization["showHourlyForecast"] != false) {
+                            WeatherSectionDivider()
                             HourlyForecast(data.next24Hours(), personalization["showHourlyPrecipitation"] != false)
                         }
-                        if (personalization["showTemperatureChart"] != false) TemperatureChart(data.next24Hours())
-                        if (personalization["showPrecipitationChart"] != false) PrecipitationChart(data.next24Hours())
-                        FooterInfo(
-                            status = status,
-                            online = isOnline,
-                            fetchedAt = data.fetchedAt,
-                            remainingMs = remainingMs,
-                            showStatus = personalization["showStatusInfo"] != false,
-                            showSource = personalization["showFooterSource"] != false,
-                            showBrand = personalization["showFooterBrand"] != false,
-                            showVersion = personalization["showFooterVersion"] != false
-                        )
-                        if (personalization["showSunPath"] != false) SunPathCard(data)
+                        if (personalization["showTemperatureChart"] != false) {
+                            WeatherSectionDivider()
+                            TemperatureChart(data.next24Hours())
+                        }
+                        if (personalization["showPrecipitationChart"] != false) {
+                            WeatherSectionDivider()
+                            PrecipitationChart(data.next24Hours())
+                        }
+                        if (personalization["showSunPath"] != false) {
+                            WeatherSectionDivider()
+                            SunPathCard(data)
+                        }
+                        val showFooter = personalization["showStatusInfo"] != false ||
+                            personalization["showFooterSource"] != false ||
+                            personalization["showFooterBrand"] != false ||
+                            personalization["showFooterVersion"] != false
+                        if (showFooter) {
+                            WeatherSectionDivider()
+                            FooterInfo(
+                                status = status,
+                                online = isOnline,
+                                fetchedAt = data.fetchedAt,
+                                remainingMs = remainingMs,
+                                showStatus = personalization["showStatusInfo"] != false,
+                                showSource = personalization["showFooterSource"] != false,
+                                showBrand = personalization["showFooterBrand"] != false,
+                                showVersion = personalization["showFooterVersion"] != false
+                            )
+                        }
                     }
                     loading -> {
                         Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
@@ -442,6 +463,16 @@ private fun QandilWeatherApp() {
             }
         }
     }
+}
+
+@Composable
+private fun WeatherSectionDivider() {
+    Box(
+        Modifier.fillMaxWidth()
+            .padding(vertical = 10.dp)
+            .height(1.dp)
+            .background(Color.White.copy(alpha = 0.30f))
+    )
 }
 
 @Composable
