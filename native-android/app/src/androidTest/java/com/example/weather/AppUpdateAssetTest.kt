@@ -10,6 +10,23 @@ import java.io.IOException
 @RunWith(AndroidJUnit4::class)
 class AppUpdateAssetTest {
 
+
+    @Test
+    fun keepsOnlyChangelogForTheLegacyUpdaterFormat() {
+        val body = """
+            - ساده‌سازی پنجرهٔ به‌روزرسانی داخلی؛ نمایش فقط فهرست تغییرات نسخه.
+            - Package: com.example.weather
+            - App version: 3.7.1
+            - Version code: 61
+            - Minimum Android: 8.0 (API 26)
+        """.trimIndent()
+
+        assertEquals(
+            "- ساده‌سازی پنجرهٔ به‌روزرسانی داخلی؛ نمایش فقط فهرست تغییرات نسخه.",
+            AppUpdateClient.extractReleaseNotes(body)
+        )
+    }
+
     @Test
     fun extractsOnlyTheDedicatedChangesSection() {
         val body = """
