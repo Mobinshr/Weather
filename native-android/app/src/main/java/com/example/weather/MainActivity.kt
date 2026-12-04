@@ -555,9 +555,6 @@ private fun WeatherCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun TemperatureChart
-
-@Composable
 private fun TemperatureChart(hours: List<HourForecast>) {
     WeatherCard("🌡️ دمای ۲۴ ساعت آینده") {
         if (hours.size < 2) {
@@ -1052,69 +1049,6 @@ private fun WeatherMetric(icon: String, label: String, value: String, note: Stri
         }
         Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
         Text(note, color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
-    }
-}
-
-@Composable
-private fun WeatherStats(data: WeatherSnapshot) {
-    val today = data.daily.firstOrNull()
-    val uv = today?.uvIndex ?: 0.0
-    val uvLabel = when {
-        uv < 3 -> "کم"
-        uv < 6 -> "متوسط"
-        uv < 8 -> "زیاد"
-        uv < 11 -> "خیلی زیاد"
-        else -> "شدید"
-    }
-    val feelDiff = data.feelsLike - data.temperature
-    val feelNote = when {
-        feelDiff > 1 -> "گرم‌تر از دمای واقعی"
-        feelDiff < -1 -> "سردتر از دمای واقعی"
-        else -> "نزدیک به دمای واقعی"
-    }
-    val humidityNote = when {
-        data.humidity < 30 -> "هوای خشک"
-        data.humidity < 60 -> "رطوبت مطلوب"
-        else -> "هوای مرطوب"
-    }
-    val windNote = when {
-        data.windSpeed < 12 -> "نسیم ملایم"
-        data.windSpeed < 30 -> "باد متوسط"
-        else -> "باد قوی"
-    }
-    val aqi = data.airQuality
-    val aqiLabel = when {
-        aqi == null -> "نامشخص"
-        aqi <= 20 -> "خوب"
-        aqi <= 40 -> "قابل قبول"
-        aqi <= 60 -> "متوسط"
-        aqi <= 80 -> "ناسالم"
-        else -> "بسیار ناسالم"
-    }
-    val pressureNote = when {
-        data.pressure < 1000 -> "کم‌فشار"
-        data.pressure > 1020 -> "پرفشار"
-        else -> "نرمال"
-    }
-    val sunrise = today?.sunrise?.let { formatTime(it) } ?: "—"
-    val sunset = today?.sunset?.let { formatTime(it) } ?: "—"
-    Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("☀️ شاخص UV", fa(uv.roundToInt()), uvLabel, "بیشینه امروز", Modifier.weight(1f), uv / 11.0)
-            StatCard("🌇 غروب", sunset, "طلوع: " + sunrise, "زمان محلی شهر", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("💨 باد", fa(data.windSpeed.roundToInt()), "کیلومتر بر ساعت", windNote, Modifier.weight(1f))
-            StatCard("🌡️ حس واقعی", fa(data.feelsLike.roundToInt()) + "°", feelNote, "دمای احساس‌شده", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("💧 رطوبت", fa(data.humidity) + "٪", humidityNote, "رطوبت نسبی", Modifier.weight(1f))
-            StatCard("☔ احتمال بارش", fa(today?.rainProbability ?: 0) + "٪", "بیشینه امروز", "پیش‌بینی روزانه", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("🌬️ کیفیت هوا", aqi?.let { fa(it) } ?: "—", aqiLabel, "شاخص اروپایی (EAQI)", Modifier.weight(1f))
-            StatCard("📊 فشار هوا", fa(data.pressure.roundToInt()), "هکتوپاسکال", pressureNote, Modifier.weight(1f))
-        }
     }
 }
 
