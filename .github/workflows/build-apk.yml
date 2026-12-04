@@ -195,20 +195,11 @@ jobs:
           tag_name: ${{ steps.app_version.outputs.tag }}
           name: Qandil Weather ${{ steps.app_version.outputs.tag }}
           body: |
-            ## آب‌وهوای قندیل ${{ steps.app_version.outputs.name }}
-
-            ### تغییرات
             - ساده‌سازی پنجرهٔ به‌روزرسانی داخلی؛ نمایش فقط فهرست تغییرات نسخه.
-
-            ### اطلاعات فنی
             - Package: com.example.weather
             - App version: ${{ steps.app_version.outputs.name }}
             - Version code: ${{ steps.app_version.outputs.code }}
-            - Release tag: ${{ steps.app_version.outputs.tag }}
-            - APK file: app-release.apk
             - Minimum Android: 8.0 (API 26)
-            - Kotlin + Jetpack Compose
-            - امضای نهایی APK با طرح‌های V1، V2 و V3 و بررسی گواهی انتشار در CI
           files: native-android/app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           make_latest: true
