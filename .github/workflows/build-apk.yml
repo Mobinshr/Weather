@@ -195,7 +195,7 @@ jobs:
           tag_name: ${{ steps.app_version.outputs.tag }}
           name: Qandil Weather ${{ steps.app_version.outputs.tag }}
           body: |
-            - اصلاح سربرگ صفحه تنظیمات و هماهنگ‌سازی عنوان و دکمه بازگشت با چیدمان راست‌به‌چپ.
+            - بزرگ‌تر شدن گزینه‌های «ظاهر و نمایش» و پخش یکنواخت آن‌ها در تمام عرض ردیف، بدون فضای خالی در سمت چپ.
             - Package: com.example.weather
             - App version: ${{ steps.app_version.outputs.name }}
             - Version code: ${{ steps.app_version.outputs.code }}
