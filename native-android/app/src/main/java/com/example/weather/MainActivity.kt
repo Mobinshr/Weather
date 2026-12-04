@@ -431,7 +431,7 @@ private fun QandilWeatherApp() {
                         Column(Modifier.fillMaxWidth().padding(vertical = 42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("دریافت اطلاعات آب‌وهوا ممکن نشد", color = Color.White, fontWeight = FontWeight.Bold)
                             Spacer(Modifier.height(8.dp))
-                            Text(error ?: "اتصال اینترنت را بررسی کن", color = Color.White.copy(alpha = .82f), textAlign = TextAlign.Center)
+                            Text(faTime(error ?: "اتصال اینترنت را بررسی کن"), color = Color.White.copy(alpha = .82f), textAlign = TextAlign.Center)
                             TextButton(onClick = { refreshKey++ }) { Text("تلاش دوباره", color = Color.White) }
                         }
                     }
@@ -650,8 +650,8 @@ private fun SettingsToggleRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
-            Text(setting.title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-            Text(setting.description, color = Color.White.copy(alpha = 0.58f), fontSize = 10.sp)
+            Text(faTime(setting.title), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(faTime(setting.description), color = Color.White.copy(alpha = 0.58f), fontSize = 10.sp)
         }
         Box(
             Modifier.size(width = 43.dp, height = 25.dp).clip(CircleShape)
@@ -691,12 +691,12 @@ private fun NumberStyleChip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            label,
+            faTime(label),
             color = Color.White.copy(alpha = 0.90f),
             fontSize = 10.sp
         )
         Text(
-            sample,
+            faTime(sample),
             color = Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
@@ -730,8 +730,8 @@ private fun SearchSuggestions(suggestions: List<CityPlace>, onSelect: (CityPlace
         Column {
             suggestions.take(12).forEach { result ->
                 Column(Modifier.fillMaxWidth().clickable { onSelect(result) }.padding(horizontal = 15.dp, vertical = 10.dp)) {
-                    Text(result.name, color = Color.White, fontWeight = FontWeight.Bold)
-                    if (result.subtitle.isNotBlank()) Text(result.subtitle, color = Color.White.copy(alpha = .72f), fontSize = 12.sp)
+                    Text(faTime(result.name), color = Color.White, fontWeight = FontWeight.Bold)
+                    if (result.subtitle.isNotBlank()) Text(faTime(result.subtitle), color = Color.White.copy(alpha = .72f), fontSize = 12.sp)
                 }
             }
         }
@@ -1041,7 +1041,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
 
             Text(
                 if (totalRain >= 0.1) "مقدار بارش پیش‌بینی‌شده برای هر ساعت"
-                else "در ۲۴ ساعت آینده بارش قابل‌توجهی پیش‌بینی نمی‌شود",
+                else faTime("در ۲۴ ساعت آینده بارش قابل‌توجهی پیش‌بینی نمی‌شود"),
                 color = Color.White.copy(alpha = .88f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -1056,7 +1056,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                         .background(Color.White.copy(alpha = .11f))
                         .padding(horizontal = 12.dp, vertical = 11.dp)
                 ) {
-                    Text("مجموع ۲۴ ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
+                    Text(faTime("مجموع ۲۴ ساعت"), color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(formatMillimeters(totalRain), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text(" mm", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
@@ -1483,13 +1483,13 @@ private fun FooterInfo(
     ) {
         if (showStatus) {
             Text(
-                if (online) "متصل · " + status else "آفلاین · " + status,
+                faTime(if (online) "متصل · " + status else "آفلاین · " + status),
                 color = Color.White.copy(alpha = .62f),
                 fontSize = 10.sp,
                 textAlign = TextAlign.Center
             )
             Text(
-                "دریافت: " + updateTime + "  ·  تازه‌سازی بعدی: " + fa(minutes.toInt()) + ":" + fa(seconds.toInt().toString().toInt()),
+                faTime("دریافت: " + updateTime + "  ·  تازه‌سازی بعدی: " + String.format(Locale.US, "%02d:%02d", minutes, seconds)),
                 color = Color.White.copy(alpha = .52f),
                 fontSize = 10.sp,
                 modifier = Modifier.padding(top = 3.dp)
