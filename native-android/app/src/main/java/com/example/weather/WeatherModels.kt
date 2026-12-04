@@ -87,8 +87,8 @@ data class DayForecast(
     val sunrise: String,
     val sunset: String
 ) {
-    fun label(): String = try {
-        LocalDate.parse(date).dayOfWeek.getDisplayName(TextStyle.FULL, Locale("fa", "IR"))
+    fun label(languageCode: String = "fa"): String = try {
+        LocalDate.parse(date).dayOfWeek.getDisplayName(TextStyle.FULL, AppLanguage.locale(languageCode))
     } catch (_: Exception) {
         date
     }
@@ -236,31 +236,8 @@ fun weatherIcon(code: Int): String = when (code) {
     else -> "🌡️"
 }
 
-fun weatherDescription(code: Int): String = when (code) {
-    0 -> "آسمان صاف"
-    1 -> "کم‌ابر"
-    2 -> "نیمه‌ابری"
-    3 -> "ابری"
-    45 -> "مه‌آلود"
-    48 -> "مه یخی"
-    51, 53, 55 -> "نم‌نم باران"
-    56, 57 -> "نم‌نم یخ‌زده"
-    61 -> "باران ملایم"
-    63 -> "باران"
-    65 -> "باران شدید"
-    66, 67 -> "باران یخ‌زده"
-    71 -> "برف ملایم"
-    73 -> "برف"
-    75 -> "برف سنگین"
-    77 -> "دانه‌برف"
-    80 -> "رگبار"
-    81 -> "رگبار"
-    82 -> "رگبار شدید"
-    85, 86 -> "رگبار برف"
-    95 -> "رعدوبرق"
-    96, 99 -> "رعدوبرق و تگرگ"
-    else -> "نامشخص"
-}
+fun weatherDescription(code: Int, languageCode: String = "fa"): String =
+    AppLanguage.weatherDescription(code, languageCode)
 
 data class WeatherPalette(val top: androidx.compose.ui.graphics.Color, val bottom: androidx.compose.ui.graphics.Color)
 

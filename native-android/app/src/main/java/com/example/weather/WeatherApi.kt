@@ -112,14 +112,16 @@ object WeatherApi {
         snapshot
     }
 
-    suspend fun searchCities(query: String): List<CityPlace> = withContext(Dispatchers.IO) {
+    suspend fun searchCities(query: String, preferredLanguage: String = "fa"): List<CityPlace> = withContext(Dispatchers.IO) {
         val normalized = query.trim().take(80)
         if (normalized.length < 2) return@withContext emptyList()
         // Exact known aliases return immediately, so common local cities do not depend on geocoding uptime.
         KnownCitySearch.findExact(normalized)?.let { return@withContext listOf(it) }
         val queryKey = normalizeCitySearchText(normalized)
         val knownCity = KnownCitySearch.find(normalized)
-        val languages = if (normalized.any { it.code in 0x0600..0x06FF }) listOf("fa", "en") else listOf("en", "fa")
+        val preferred = AppLanguage.apiLanguage(preferredLanguage)
+        val fallback = if (preferred == "en") "fa" else "en"
+        val languages = listOf(preferred, fallback, "fa", "en").distinct()
         val merged = LinkedHashMap<String, CityPlace>()
         knownCity?.let { merged[it.cacheKey] = it }
         var hadSuccess = false
@@ -161,9 +163,9 @@ object WeatherApi {
 
     private fun normalizeCitySearchText(value: String): String = KnownCitySearch.normalize(value)
 
-    suspend fun reverseGeocode(latitude: Double, longitude: Double): CityPlace = withContext(Dispatchers.IO) {
+    suspend fun reverseGeocode(latitude: Double, longitude: Double, preferredLanguage: String = "fa"): CityPlace = withContext(Dispatchers.IO) {
         val url = "https://api.bigdatacloud.net/data/reverse-geocode-client" +
-            "?latitude=$latitude&longitude=$longitude&localityLanguage=fa"
+            "?latitude=$latitude&longitude=$longitude&localityLanguage=${AppLanguage.apiLanguage(preferredLanguage)}"
         val result = requestJson(url)
         val name = sequenceOf(
             result.optString("city"),
