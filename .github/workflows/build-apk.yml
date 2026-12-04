@@ -139,6 +139,24 @@ jobs:
       - name: Build native Qandil APK
         run: gradle -p native-android :app:assembleRelease
 
+      - name: Apply permanent Mobin Apps V1/V2/V3 signature
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="native-android/app/build/outputs/apk/release/app-release.apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" sign \
+            --ks "$ANDROID_KEYSTORE_PATH" \
+            --ks-key-alias "$ANDROID_KEY_ALIAS" \
+            --ks-pass env:ANDROID_KEYSTORE_PASSWORD \
+            --key-pass env:ANDROID_KEY_PASSWORD \
+            --min-sdk-version 23 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "$RUNNER_TEMP/qandil-api26-signed.apk" \
+            "$APK"
+          mv "$RUNNER_TEMP/qandil-api26-signed.apk" "$APK"
+
       - name: Verify APK identity, Mobin Apps certificate and V1/V2/V3 signatures
         env:
           EXPECTED_VERSION_CODE: ${{ steps.app_version.outputs.code }}
@@ -147,7 +165,7 @@ jobs:
           set -euo pipefail
           APK="native-android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs --min-sdk-version 26 "$APK" 2>&1)"
+          VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" 2>&1)"
           echo "$VERIFY_OUTPUT"
           grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
           grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$VERIFY_OUTPUT"
@@ -157,6 +175,7 @@ jobs:
           test -n "$KEY_SHA1"
           test "$APK_SHA1" = "$KEY_SHA1"
           "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.example.weather' versionCode='${EXPECTED_VERSION_CODE}' versionName='${EXPECTED_VERSION_NAME}'"
+          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "sdkVersion:'26'"
 
       - name: Prepare the versioned build artifact
         env:
