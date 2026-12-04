@@ -135,7 +135,9 @@ private fun QandilWeatherApp() {
         context.getSharedPreferences("qandil_native", Context.MODE_PRIVATE)
     }
     var persianDigits by remember {
-        mutableStateOf(displayPreferences.getBoolean("persian_digits", true))
+        val savedPreference = displayPreferences.getBoolean("persian_digits", true)
+        NumberDisplay.usePersianDigits = savedPreference
+        mutableStateOf(savedPreference)
     }
     var refreshKey by remember { mutableStateOf(0) }
     var notificationsEnabled by remember { mutableStateOf(repository.notificationsEnabled()) }
@@ -290,6 +292,7 @@ private fun QandilWeatherApp() {
                 loading = loading,
                 persianDigits = persianDigits,
                 onPersianDigitsChange = { selected ->
+                    NumberDisplay.usePersianDigits = selected
                     persianDigits = selected
                     displayPreferences.edit().putBoolean("persian_digits", selected).apply()
                 }
