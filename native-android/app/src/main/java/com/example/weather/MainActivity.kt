@@ -17,6 +17,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -226,6 +231,7 @@ private fun QandilWeatherApp() {
             Brush.verticalGradient(listOf(palette.top, backgroundMiddle, palette.bottom))
         )
     ) {
+        WeatherAtmosphere(palette, data?.weatherCode ?: 0, data?.isDay ?: true)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 16.dp)
@@ -287,11 +293,12 @@ private fun QandilWeatherApp() {
             when {
                 data != null -> {
                     WeatherHero(data)
-                    TemperatureChart(data.next24Hours())
-                    PrecipitationChart(data.next24Hours())
                     HourlyForecast(data.next24Hours())
                     WeeklyForecast(data.daily, data.temperature)
                     WeatherStats(data)
+                    SunPathCard(data)
+                    TemperatureChart(data.next24Hours())
+                    PrecipitationChart(data.next24Hours())
                     FooterInfo(status, isOnline, data.fetchedAt, remainingMs)
                 }
                 loading -> {
@@ -316,6 +323,192 @@ private fun QandilWeatherApp() {
     }
 }
 
+@Composable
+private fun WeatherAtmosphere(palette: WeatherPalette, weatherCode: Int, isDay: Boolean) {
+    val animation = rememberInfiniteTransition(label = "qandil-weather-atmosphere")
+    val phase by animation.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9_000, easing = LinearEasing)
+        ),
+        label = "atmosphere-phase"
+    )
+
+    Canvas(Modifier.fillMaxSize()) {
+        val width = size.width
+        val height = size.height
+        val sceneHeight = height * 0.46f
+        val phaseAngle = phase * 2f * Math.PI.toFloat()
+        val pulse = 0.96f + 0.04f * kotlin.math.sin(phaseAngle)
+
+        val firstCenter = Offset(width * 0.72f, height * 0.13f)
+        val secondCenter = Offset(width * 0.12f, height * 0.39f)
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0f)),
+                center = firstCenter,
+                radius = width * 0.78f
+            ),
+            radius = width * 0.78f,
+            center = firstCenter
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(palette.bottom.copy(alpha = 0.42f), Color.Transparent),
+                center = secondCenter,
+                radius = width * 0.72f
+            ),
+            radius = width * 0.72f,
+            center = secondCenter
+        )
+
+        val isRain = weatherCode in 51..67 || weatherCode in 80..82 || weatherCode in 95..99
+        val isSnow = weatherCode in 71..77 || weatherCode == 85 || weatherCode == 86
+        val isFog = weatherCode == 45 || weatherCode == 48
+        val cloudAlpha = when {
+            weatherCode == 3 -> 0.25f
+            weatherCode == 2 -> 0.19f
+            weatherCode == 1 -> 0.10f
+            isFog -> 0.20f
+            isRain || isSnow -> 0.23f
+            else -> 0.05f
+        }
+
+        if (isDay && weatherCode in 0..2) {
+            val sunCenter = Offset(width * 0.82f, height * 0.145f)
+            val sunRadius = 21.dp.toPx() * pulse
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFFFE4A8).copy(alpha = 0.20f),
+                        Color(0xFFFFD27A).copy(alpha = 0.07f),
+                        Color.Transparent
+                    ),
+                    center = sunCenter,
+                    radius = 82.dp.toPx() * pulse
+                ),
+                radius = 82.dp.toPx() * pulse,
+                center = sunCenter
+            )
+            for (index in 0 until 12) {
+                val angle = index * (Math.PI.toFloat() / 6f) + phase * 0.10f
+                val inner = sunRadius + 7.dp.toPx()
+                val outer = inner + 10.dp.toPx()
+                val start = Offset(
+                    sunCenter.x + kotlin.math.cos(angle) * inner,
+                    sunCenter.y + kotlin.math.sin(angle) * inner
+                )
+                val finish = Offset(
+                    sunCenter.x + kotlin.math.cos(angle) * outer,
+                    sunCenter.y + kotlin.math.sin(angle) * outer
+                )
+                drawLine(
+                    Color(0xFFFFE5AF).copy(alpha = 0.28f),
+                    start,
+                    finish,
+                    strokeWidth = 1.4.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+            drawCircle(Color(0xFFFFD889).copy(alpha = 0.93f), sunRadius, sunCenter)
+        } else if (!isDay) {
+            val moonCenter = Offset(width * 0.82f, height * 0.15f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFFBFD8FF).copy(alpha = 0.14f), Color.Transparent),
+                    center = moonCenter,
+                    radius = 68.dp.toPx()
+                ),
+                radius = 68.dp.toPx(),
+                center = moonCenter
+            )
+            drawCircle(Color(0xFFE7F0FF).copy(alpha = 0.92f), 17.dp.toPx(), moonCenter)
+            drawCircle(
+                palette.top.copy(alpha = 0.96f),
+                15.dp.toPx(),
+                Offset(moonCenter.x + 8.dp.toPx(), moonCenter.y - 6.dp.toPx())
+            )
+            val stars = listOf(
+                Offset(width * 0.65f, height * 0.09f),
+                Offset(width * 0.93f, height * 0.24f),
+                Offset(width * 0.70f, height * 0.28f),
+                Offset(width * 0.52f, height * 0.17f),
+                Offset(width * 0.91f, height * 0.07f)
+            )
+            stars.forEachIndexed { index, point ->
+                val alpha = 0.36f + 0.30f * kotlin.math.sin(phaseAngle + index).let { (it + 1f) / 2f }
+                drawCircle(Color.White.copy(alpha = alpha), (1.1f + (index % 2) * 0.5f).dp.toPx(), point)
+            }
+        }
+
+        if (cloudAlpha > 0.06f) {
+            val drift = (phase - 0.5f) * width * 0.075f
+            fun drawCloud(center: Offset, scale: Float) {
+                val cloudWidth = width * scale
+                val cloudHeight = cloudWidth * 0.24f
+                val cloudColor = Color(0xFFEAF4FF).copy(alpha = cloudAlpha)
+                val topLeft = Offset(center.x - cloudWidth * 0.48f, center.y - cloudHeight * 0.35f)
+                drawOval(
+                    brush = Brush.horizontalGradient(
+                        listOf(cloudColor.copy(alpha = cloudAlpha * 0.55f), cloudColor, cloudColor.copy(alpha = cloudAlpha * 0.65f))
+                    ),
+                    topLeft = topLeft,
+                    size = Size(cloudWidth * 0.96f, cloudHeight * 0.67f)
+                )
+                drawCircle(cloudColor, cloudHeight * 0.42f, Offset(center.x - cloudWidth * 0.20f, center.y - cloudHeight * 0.12f))
+                drawCircle(cloudColor, cloudHeight * 0.58f, Offset(center.x + cloudWidth * 0.02f, center.y - cloudHeight * 0.28f))
+                drawCircle(cloudColor, cloudHeight * 0.39f, Offset(center.x + cloudWidth * 0.27f, center.y - cloudHeight * 0.08f))
+            }
+            drawCloud(Offset(width * 0.25f + drift, height * 0.20f), 0.40f)
+            drawCloud(Offset(width * 0.77f - drift * 0.55f, height * 0.31f), 0.48f)
+            if (weatherCode == 3 || isRain || isSnow || isFog) {
+                drawCloud(Offset(width * 1.02f + drift * 0.35f, height * 0.12f), 0.36f)
+            }
+        }
+
+        if (isFog) {
+            for (index in 0 until 4) {
+                val y = sceneHeight * (0.45f + index * 0.115f)
+                val offset = kotlin.math.sin(phaseAngle + index * 0.8f) * width * 0.045f
+                drawLine(
+                    Color(0xFFDDEBFA).copy(alpha = 0.075f),
+                    Offset(-width * 0.08f + offset, y),
+                    Offset(width * 0.88f + offset, y + 5.dp.toPx()),
+                    strokeWidth = 8.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+
+        if (isRain) {
+            val count = if (weatherCode in 95..99) 34 else 26
+            for (index in 0 until count) {
+                val progress = (phase * 1.45f + index * 0.173f) % 1f
+                val baseX = ((index * 37) % 101) / 100f * width
+                val x = baseX + kotlin.math.sin(phaseAngle + index * 0.73f) * 3.dp.toPx()
+                val y = progress * sceneHeight
+                val length = (9 + (index % 4) * 2).dp.toPx()
+                drawLine(
+                    Color(0xFFCAE9FF).copy(alpha = 0.20f + (index % 3) * 0.035f),
+                    Offset(x, y),
+                    Offset(x - 3.dp.toPx(), y + length),
+                    strokeWidth = 1.35.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        } else if (isSnow) {
+            for (index in 0 until 19) {
+                val progress = (phase * 0.72f + index * 0.217f) % 1f
+                val baseX = ((index * 53) % 101) / 100f * width
+                val x = baseX + kotlin.math.sin(phaseAngle * 0.8f + index) * (5 + index % 4).dp.toPx()
+                val y = progress * sceneHeight
+                val radius = (1.3f + (index % 3) * 0.65f).dp.toPx()
+                drawCircle(Color.White.copy(alpha = 0.48f + (index % 3) * 0.10f), radius, Offset(x, y))
+            }
+        }
+    }
+}
 @Composable
 private fun SearchToolbar(
     query: String,
@@ -415,125 +608,104 @@ private fun NotificationMonitorBar(probability: Int, time: String?, todayProbabi
 
 @Composable
 private fun WeatherHero(data: WeatherSnapshot) {
-    val accent = weatherAccent(data.weatherCode)
     val today = data.daily.firstOrNull()
-    val high = today?.maxTemperature?.roundToInt() ?: 0
-    val low = today?.minTemperature?.roundToInt() ?: 0
-    val shape = RoundedCornerShape(22.dp)
+    val high = today?.maxTemperature?.roundToInt()
+    val low = today?.minTemperature?.roundToInt()
 
     Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp)
-            .clip(shape)
-            .background(Color.White.copy(alpha = 0.075f))
-            .border(1.dp, Color.White.copy(alpha = 0.11f), shape)
-            .padding(horizontal = 17.dp, vertical = 16.dp)
+        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 17.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    data.city.name,
-                    color = Color.White,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (data.city.subtitle.isNotBlank()) {
-                    Text(
-                        data.city.subtitle,
-                        color = Color.White.copy(alpha = 0.66f),
-                        fontSize = 11.sp,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-                Text(
-                    weatherDescription(data.weatherCode),
-                    color = accent,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    modifier = Modifier.padding(top = 7.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(accent.copy(alpha = 0.12f))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                )
-            }
-            Text(weatherIcon(data.weatherCode), fontSize = 46.sp, modifier = Modifier.padding(start = 8.dp))
-        }
-
         Row(
-            Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 11.dp),
-            verticalAlignment = Alignment.Bottom
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
         ) {
-            Text(
-                fa(data.temperature.roundToInt()) + "°",
-                color = Color.White,
-                fontSize = 64.sp,
-                fontWeight = FontWeight.Light,
-                lineHeight = 70.sp
+            Icon(
+                Icons.Default.LocationOn,
+                contentDescription = "موقعیت",
+                tint = Color.White.copy(alpha = 0.92f),
+                modifier = Modifier.size(19.dp)
             )
-            Column(Modifier.padding(start = 10.dp, bottom = 9.dp)) {
-                Text("دمای فعلی", color = Color.White.copy(alpha = 0.65f), fontSize = 11.sp)
-                Text(
-                    "حس واقعی " + fa(data.feelsLike.roundToInt()) + "°",
-                    color = Color.White,
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.Medium
-                )
+            Text(
+                data.city.name,
+                color = Color.White,
+                fontSize = 23.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(start = 5.dp)
+            )
+        }
+        if (data.city.subtitle.isNotBlank()) {
+            Text(
+                data.city.subtitle,
+                color = Color.White.copy(alpha = 0.62f),
+                fontSize = 11.sp,
+                modifier = Modifier.padding(top = 2.dp)
+            )
+        }
+
+        Text(
+            weatherIcon(data.weatherCode),
+            fontSize = 48.sp,
+            modifier = Modifier.padding(top = 13.dp)
+        )
+        Text(
+            fa(data.temperature.roundToInt()) + "°",
+            color = Color.White,
+            fontSize = 82.sp,
+            lineHeight = 88.sp,
+            fontWeight = FontWeight.ExtraLight
+        )
+        Text(
+            weatherDescription(data.weatherCode),
+            color = Color.White.copy(alpha = 0.92f),
+            fontSize = 15.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.padding(top = 1.dp)
+        )
+        Text(
+            "حس واقعی " + fa(data.feelsLike.roundToInt()) + "°",
+            color = Color.White.copy(alpha = 0.70f),
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 5.dp)
+        )
+
+        if (high != null && low != null) {
+            Row(
+                Modifier.padding(top = 12.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.085f))
+                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
+                    .padding(horizontal = 17.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("بیشینه  " + fa(high) + "°", color = Color(0xFFFFD18B), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("کمینه  " + fa(low) + "°", color = Color(0xFFB9E4FF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
-
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            HeroTemperatureMetric("بیشینه امروز", fa(high) + "°", Color(0xFFFFCF84), Modifier.weight(1f))
-            HeroTemperatureMetric("کمینه امروز", fa(low) + "°", Color(0xFF9EDFFF), Modifier.weight(1f))
-        }
     }
-}
-
-@Composable
-private fun HeroTemperatureMetric(
-    label: String,
-    value: String,
-    accent: Color,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier.clip(RoundedCornerShape(13.dp))
-            .background(Color.White.copy(alpha = 0.065f))
-            .padding(horizontal = 10.dp, vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(Modifier.size(6.dp).clip(CircleShape).background(accent))
-        Column(Modifier.padding(start = 8.dp)) {
-            Text(label, color = Color.White.copy(alpha = 0.64f), fontSize = 10.sp)
-            Text(value, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
-        }
-    }
-}
-
-private fun weatherAccent(code: Int): Color = when (code) {
-    0 -> Color(0xFFFFC46B)
-    1, 2 -> Color(0xFFB8DFFF)
-    3, 45, 48 -> Color(0xFFD8E1ED)
-    in 51..67, in 80..82 -> Color(0xFF8BD8F8)
-    in 71..77, 85, 86 -> Color(0xFFC9E9FF)
-    else -> Color(0xFFFFB38B)
 }
 
 @Composable
 private fun WeatherCard(title: String, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(17.dp)
+    val shape = RoundedCornerShape(21.dp)
     Column(
-        Modifier.fillMaxWidth().padding(top = 8.dp).clip(shape)
-            .background(Color.White.copy(alpha = 0.072f))
-            .border(1.dp, Color.White.copy(alpha = 0.095f), shape)
-            .padding(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 12.dp)
+        Modifier.fillMaxWidth().padding(top = 10.dp).clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(Color.White.copy(alpha = 0.105f), Color.White.copy(alpha = 0.055f))
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.105f), shape)
+            .padding(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 14.dp)
     ) {
-        Text(title, color = Color.White.copy(alpha = 0.92f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Spacer(Modifier.height(8.dp))
+        Text(
+            title,
+            color = Color.White,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold
+        )
+        Spacer(Modifier.height(11.dp))
         content()
     }
 }
@@ -823,43 +995,140 @@ private fun HourlyForecast(hours: List<HourForecast>) {
 
 @Composable
 private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double) {
-    WeatherCard("📅 پیش‌بینی ۷ روزه") {
-        val low = days.minOfOrNull { it.minTemperature } ?: -10.0
-        val high = days.maxOfOrNull { it.maxTemperature } ?: 40.0
-        val span = (high - low).coerceAtLeast(1.0)
-        days.forEachIndexed { index, day ->
-            Row(
-                Modifier.fillMaxWidth().padding(vertical = 4.dp)
-                    .clip(RoundedCornerShape(13.dp))
-                    .background(if (index == 0) Color.White.copy(alpha = 0.105f) else Color.White.copy(alpha = 0.035f))
-                    .padding(horizontal = 9.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    if (index == 0) "امروز" else day.label(),
-                    color = Color.White, fontSize = 13.sp,
-                    fontWeight = if (index == 0) FontWeight.Bold else FontWeight.Normal,
-                    modifier = Modifier.width(70.dp), maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
-                Text(weatherIcon(day.weatherCode), fontSize = 21.sp, modifier = Modifier.width(32.dp), textAlign = TextAlign.Center)
-                Text(fa(day.minTemperature.roundToInt()) + "°", color = Color.White.copy(alpha = .66f), fontSize = 12.sp, modifier = Modifier.width(34.dp))
-                Canvas(Modifier.weight(1f).height(10.dp)) {
-                    val start = ((day.minTemperature - low) / span).toFloat().coerceIn(0f, 1f)
-                    val end = ((day.maxTemperature - low) / span).toFloat().coerceIn(0f, 1f)
-                    val left = size.width * start
-                    val width = (size.width * (end - start)).coerceAtLeast(5.dp.toPx())
-                    drawRoundRect(Color.Black.copy(alpha = .13f), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
-                    drawRoundRect(
-                        Brush.horizontalGradient(listOf(temperatureColor(day.minTemperature), temperatureColor(day.maxTemperature))),
-                        Offset(left, 0f), Size(width.coerceAtMost(size.width - left), size.height),
-                        cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2)
-                    )
-                    if (index == 0) {
-                        val current = ((currentTemp - low) / span).toFloat().coerceIn(0f, 1f)
-                        drawCircle(Color.White, 3.5.dp.toPx(), Offset(size.width * current, size.height / 2))
+    WeatherCard("پیش‌بینی روزهای آینده") {
+        if (days.isEmpty()) {
+            Text("پیش‌بینی روزانه در دسترس نیست", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+        } else {
+            val visibleDays = days.take(7)
+            val contentWidth = (visibleDays.size * 66).coerceAtLeast(66).dp
+            Column(Modifier.horizontalScroll(rememberScrollState())) {
+                Row(Modifier.width(contentWidth)) {
+                    visibleDays.forEachIndexed { index, day ->
+                        Column(
+                            Modifier.width(66.dp).padding(horizontal = 2.dp, vertical = 3.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally
+                        ) {
+                            Text(
+                                if (index == 0) "امروز" else day.label().take(3),
+                                color = Color.White.copy(alpha = 0.82f),
+                                fontSize = 10.sp,
+                                maxLines = 1
+                            )
+                            Text(
+                                weatherIcon(day.weatherCode),
+                                fontSize = 22.sp,
+                                modifier = Modifier.padding(vertical = 5.dp)
+                            )
+                            Text(
+                                fa(day.maxTemperature.roundToInt()) + "°",
+                                color = Color(0xFFFFD18B),
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                fa(day.minTemperature.roundToInt()) + "°",
+                                color = Color(0xFFB9E4FF),
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                 }
-                Text(fa(day.maxTemperature.roundToInt()) + "°", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.width(35.dp), textAlign = TextAlign.End)
+
+                Spacer(Modifier.height(6.dp))
+                Canvas(Modifier.width(contentWidth).height(72.dp)) {
+                    val minTemp = visibleDays.minOf { it.minTemperature }
+                    val maxTemp = visibleDays.maxOf { it.maxTemperature }
+                    val span = (maxTemp - minTemp).coerceAtLeast(1.0)
+                    val topPoints = visibleDays.mapIndexed { index, day ->
+                        val x = size.width * (index + 0.5f) / visibleDays.size
+                        val y = size.height * 0.12f + (1.0 - (day.maxTemperature - minTemp) / span).toFloat() * size.height * 0.50f
+                        Offset(x, y)
+                    }
+                    val bottomPoints = visibleDays.mapIndexed { index, day ->
+                        val x = size.width * (index + 0.5f) / visibleDays.size
+                        val y = size.height * 0.30f + (1.0 - (day.minTemperature - minTemp) / span).toFloat() * size.height * 0.48f
+                        Offset(x, y)
+                    }
+                    drawLine(
+                        Color.White.copy(alpha = 0.12f),
+                        Offset(0f, size.height * 0.92f),
+                        Offset(size.width, size.height * 0.92f),
+                        1.dp.toPx()
+                    )
+                    fun drawTemperatureLine(points: List<Offset>, color: Color) {
+                        if (points.size < 2) return
+                        val path = Path().apply {
+                            moveTo(points.first().x, points.first().y)
+                            points.drop(1).forEach { lineTo(it.x, it.y) }
+                        }
+                        drawPath(
+                            path,
+                            color,
+                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        points.forEach {
+                            drawCircle(color.copy(alpha = 0.22f), 5.dp.toPx(), it)
+                            drawCircle(color, 2.4.dp.toPx(), it)
+                        }
+                    }
+                    drawTemperatureLine(topPoints, Color(0xFFFFD18B))
+                    drawTemperatureLine(bottomPoints, Color(0xFFB9E4FF))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SunPathCard(data: WeatherSnapshot) {
+    val today = data.daily.firstOrNull()
+    WeatherCard("طلوع و غروب خورشید") {
+        if (today == null) {
+            Text("اطلاعات طلوع و غروب در دسترس نیست", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
+        } else {
+            val sunrise = minutesFromTime(today.sunrise)
+            val sunset = minutesFromTime(today.sunset)
+            val current = minutesFromTime(data.currentTime)
+            val progress = if (sunrise != null && sunset != null && current != null && sunset > sunrise) {
+                ((current - sunrise).toFloat() / (sunset - sunrise).toFloat()).coerceIn(0f, 1f)
+            } else 0.5f
+            Canvas(Modifier.fillMaxWidth().height(92.dp)) {
+                val left = 18.dp.toPx()
+                val right = size.width - 18.dp.toPx()
+                val baseline = size.height * 0.82f
+                val arcHeight = size.height * 0.62f
+                fun pointAt(t: Float): Offset {
+                    val x = left + (right - left) * t
+                    val y = baseline - kotlin.math.sin(Math.PI * t).toFloat() * arcHeight
+                    return Offset(x, y)
+                }
+                var previous = pointAt(0f)
+                val markerStep = (progress * 60f).roundToInt()
+                for (step in 1..60) {
+                    val next = pointAt(step / 60f)
+                    val color = if (step <= markerStep) Color(0xFFFFD18B) else Color.White.copy(alpha = 0.20f)
+                    drawLine(color, previous, next, 2.dp.toPx(), cap = StrokeCap.Round)
+                    previous = next
+                }
+                val marker = pointAt(progress)
+                drawCircle(Color(0xFFFFD18B).copy(alpha = 0.25f), 11.dp.toPx(), marker)
+                drawCircle(Color.White, 4.dp.toPx(), marker)
+                drawCircle(Color(0xFFFFD18B), 2.dp.toPx(), marker)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(top = 1.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(horizontalAlignment = Alignment.Start) {
+                    Text("طلوع خورشید", color = Color.White.copy(alpha = 0.66f), fontSize = 10.sp)
+                    Text(formatTime(today.sunrise), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Text("☀️", fontSize = 23.sp)
+                Column(horizontalAlignment = Alignment.End) {
+                    Text("غروب خورشید", color = Color.White.copy(alpha = 0.66f), fontSize = 10.sp)
+                    Text(formatTime(today.sunset), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -867,8 +1136,7 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double) {
 
 @Composable
 private fun WeatherStats(data: WeatherSnapshot) {
-    val today = data.daily.firstOrNull()
-    val uv = today?.uvIndex ?: 0.0
+    val uv = data.daily.firstOrNull()?.uvIndex ?: 0.0
     val uvLabel = when {
         uv < 3 -> "کم"
         uv < 6 -> "متوسط"
@@ -876,10 +1144,9 @@ private fun WeatherStats(data: WeatherSnapshot) {
         uv < 11 -> "خیلی زیاد"
         else -> "شدید"
     }
-    val feelDiff = data.feelsLike - data.temperature
     val feelNote = when {
-        feelDiff > 1 -> "گرم‌تر از دمای واقعی"
-        feelDiff < -1 -> "سردتر از دمای واقعی"
+        data.feelsLike - data.temperature > 1 -> "گرم‌تر از دمای هوا"
+        data.feelsLike - data.temperature < -1 -> "سردتر از دمای هوا"
         else -> "نزدیک به دمای واقعی"
     }
     val humidityNote = when {
@@ -894,7 +1161,7 @@ private fun WeatherStats(data: WeatherSnapshot) {
     }
     val aqi = data.airQuality
     val aqiLabel = when {
-        aqi == null -> "نامشخص"
+        aqi == null -> "داده موجود نیست"
         aqi <= 20 -> "خوب"
         aqi <= 40 -> "قابل قبول"
         aqi <= 60 -> "متوسط"
@@ -906,25 +1173,38 @@ private fun WeatherStats(data: WeatherSnapshot) {
         data.pressure > 1020 -> "پرفشار"
         else -> "نرمال"
     }
-    val sunrise = today?.sunrise?.let { formatTime(it) } ?: "—"
-    val sunset = today?.sunset?.let { formatTime(it) } ?: "—"
-    Column {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("☀️ شاخص UV", fa(uv.roundToInt()), uvLabel, "بیشینه امروز", Modifier.weight(1f), uv / 11.0)
-            StatCard("🌇 غروب", sunset, "طلوع: " + sunrise, "زمان محلی شهر", Modifier.weight(1f))
+    WeatherCard("اطلاعات مفید") {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WeatherMetric("🌡️", "حس واقعی", fa(data.feelsLike.roundToInt()) + "°", feelNote, Modifier.weight(1f))
+                WeatherMetric("💧", "رطوبت", fa(data.humidity) + "٪", humidityNote, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WeatherMetric("💨", "سرعت باد", fa(data.windSpeed.roundToInt()) + " km/h", windNote, Modifier.weight(1f))
+                WeatherMetric("☀️", "شاخص UV", fa(uv.roundToInt()), uvLabel, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WeatherMetric("🌬️", "کیفیت هوا", aqi?.let { fa(it) } ?: "—", aqiLabel, Modifier.weight(1f))
+                WeatherMetric("📊", "فشار هوا", fa(data.pressure.roundToInt()) + " hPa", pressureNote, Modifier.weight(1f))
+            }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("💨 باد", fa(data.windSpeed.roundToInt()), "کیلومتر بر ساعت", windNote, Modifier.weight(1f))
-            StatCard("🌡️ حس واقعی", fa(data.feelsLike.roundToInt()) + "°", feelNote, "دمای احساس‌شده", Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun WeatherMetric(icon: String, label: String, value: String, note: String, modifier: Modifier = Modifier) {
+    Column(
+        modifier.height(104.dp).clip(RoundedCornerShape(16.dp))
+            .background(Color.White.copy(alpha = 0.065f))
+            .padding(horizontal = 11.dp, vertical = 9.dp),
+        verticalArrangement = Arrangement.Center
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(icon, fontSize = 18.sp)
+            Text(label, color = Color.White.copy(alpha = 0.70f), fontSize = 10.sp, modifier = Modifier.padding(start = 6.dp))
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("💧 رطوبت", fa(data.humidity) + "٪", humidityNote, "رطوبت نسبی", Modifier.weight(1f))
-            StatCard("☔ احتمال بارش", fa(today?.rainProbability ?: 0) + "٪", "بیشینه امروز", "پیش‌بینی روزانه", Modifier.weight(1f))
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            StatCard("🌬️ کیفیت هوا", aqi?.let { fa(it) } ?: "—", aqiLabel, "شاخص اروپایی (EAQI)", Modifier.weight(1f))
-            StatCard("📊 فشار هوا", fa(data.pressure.roundToInt()), "هکتوپاسکال", pressureNote, Modifier.weight(1f))
-        }
+        Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+        Text(note, color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
     }
 }
 
@@ -979,6 +1259,14 @@ private fun FooterInfo(status: String, online: Boolean, fetchedAt: Long, remaini
         Text("ساخته شده توسط mobin", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
         Text("نسخه برنامه: " + BuildConfig.VERSION_NAME, color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
     }
+}
+
+private fun minutesFromTime(value: String): Int? {
+    val match = Regex("(\\d{2}):(\\d{2})").find(value) ?: return null
+    val hour = match.groupValues[1].toIntOrNull() ?: return null
+    val minute = match.groupValues[2].toIntOrNull() ?: return null
+    if (hour !in 0..23 || minute !in 0..59) return null
+    return hour * 60 + minute
 }
 
 private fun formatTime(value: String): String {
