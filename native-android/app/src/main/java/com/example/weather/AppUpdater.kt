@@ -272,7 +272,7 @@ internal fun AppUpdateControl() {
         AlertDialog(
             onDismissRequest = { feedbackMessage = null },
             title = { Text(UPDATE_APP_NAME) },
-            text = { Text(message) },
+            text = { Text(appDisplayText(message)) },
             confirmButton = {
                 TextButton(onClick = { feedbackMessage = null }) { Text("باشه") }
             }
@@ -297,7 +297,7 @@ private fun AppUpdateDialog(
         title = { Text("تغییرات نسخهٔ جدید") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                Text(info.releaseNotes, style = MaterialTheme.typography.bodyMedium)
+                Text(appDisplayText(info.releaseNotes), style = MaterialTheme.typography.bodyMedium)
                 if (downloading) {
                     Spacer(Modifier.height(4.dp))
                     if (progress in 0..100) {
@@ -305,16 +305,16 @@ private fun AppUpdateDialog(
                             progress = progress / 100f,
                             modifier = Modifier.fillMaxWidth()
                         )
-                        Text(progress.toString() + "٪", style = MaterialTheme.typography.labelMedium)
+                        Text(appDisplayText(progress.toString() + "٪"), style = MaterialTheme.typography.labelMedium)
                     } else {
                         LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
                     }
                     Text("در حال دریافت فایل نصب...")
                 }
                 if (statusText.isNotBlank()) {
-                    Text(statusText, color = MaterialTheme.colorScheme.primary)
+                    Text(appDisplayText(statusText), color = MaterialTheme.colorScheme.primary)
                 }
-                errorText?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                errorText?.let { Text(appDisplayText(it), color = MaterialTheme.colorScheme.error) }
             }
         },
         confirmButton = {
@@ -373,7 +373,7 @@ private suspend fun downloadAndInstall(
         ?: throw IOException("مدیر دانلود اندروید در دسترس نیست")
     val safeVersion = info.versionName.replace(Regex("""[^A-Za-z0-9._-]"""), "_")
     val request = DownloadManager.Request(Uri.parse(info.downloadUrl))
-        .setTitle(UPDATE_APP_NAME + " " + info.versionName)
+        .setTitle(appDisplayText(UPDATE_APP_NAME + " " + info.versionName))
         .setDescription("دریافت به‌روزرسانی برنامه")
         .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
         .setAllowedOverMetered(true)

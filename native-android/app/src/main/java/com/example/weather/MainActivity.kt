@@ -14,6 +14,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,6 +30,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -38,6 +40,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -63,6 +66,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -101,10 +105,42 @@ private const val RAIN_ALERT_THRESHOLD = 60
 private const val TODAY_RAIN_THRESHOLD = 70
 private const val RAIN_WINDOW_HOURS = 6
 
-private object NumberDisplay {
+internal object NumberDisplay {
     @Volatile
     var usePersianDigits: Boolean = true
+
+    @Volatile
+    var use24HourClock: Boolean = true
 }
+
+private data class CustomizationSetting(
+    val group: String,
+    val key: String,
+    val title: String,
+    val description: String
+)
+
+private val PERSONALIZATION_SETTINGS = listOf(
+    CustomizationSetting("نمایش صفحه اصلی", "showCitySubtitle", "استان و کشور شهر", "نمایش اطلاعات تکمیلی شهر زیر نام آن"),
+    CustomizationSetting("نمایش صفحه اصلی", "showWeatherDescription", "شرح وضعیت هوا", "نمایش عبارتی مثل ابری یا بارانی"),
+    CustomizationSetting("نمایش صفحه اصلی", "showFeelsLike", "دمای حس‌شده", "نمایش دمایی که بدن احساس می‌کند"),
+    CustomizationSetting("نمایش صفحه اصلی", "showDailyRange", "بیشینه و کمینه امروز", "نمایش بالاترین و پایین‌ترین دمای روز"),
+    CustomizationSetting("پیش‌بینی", "showHourlyForecast", "پیش‌بینی ساعتی", "نمایش نوار ۲۴ ساعت آینده"),
+    CustomizationSetting("پیش‌بینی", "showHourlyPrecipitation", "مقدار بارش ساعتی", "نمایش میلی‌متر بارش در کارت ساعتی"),
+    CustomizationSetting("پیش‌بینی", "showWeeklyForecast", "پیش‌بینی روزهای آینده", "نمایش کارت هفتگی"),
+    CustomizationSetting("پیش‌بینی", "showWeeklyGraph", "نمودار دمای هفتگی", "نمایش خط بیشینه و کمینه در پیش‌بینی هفتگی"),
+    CustomizationSetting("نمودارها", "showTemperatureChart", "نمودار دمای ۲۴ ساعت", "نمایش روند تغییرات دما"),
+    CustomizationSetting("نمودارها", "showPrecipitationChart", "نمودار بارش ۲۴ ساعت", "نمایش مقدار بارش در ساعت‌های آینده"),
+    CustomizationSetting("نمودارها", "showSunPath", "مسیر طلوع و غروب", "نمایش جایگاه فعلی خورشید روی مسیر روز"),
+    CustomizationSetting("اطلاعات و اعلان‌ها", "showRainBanner", "هشدار بارش", "نمایش هشدار در صورت احتمال بارش زیاد"),
+    CustomizationSetting("اطلاعات و اعلان‌ها", "showNotificationMonitor", "نوار پایش بارش", "نمایش وضعیت پایش اعلان‌های بارش"),
+    CustomizationSetting("اطلاعات و اعلان‌ها", "showWeatherStats", "اطلاعات تکمیلی هوا", "نمایش رطوبت، باد، فشار و شاخص‌های هوا"),
+    CustomizationSetting("پاورقی", "showStatusInfo", "وضعیت اتصال و به‌روزرسانی", "نمایش وضعیت دریافت اطلاعات و زمان تازه‌سازی"),
+    CustomizationSetting("پاورقی", "showFooterSource", "منبع داده", "نمایش سرویس تأمین‌کننده اطلاعات هواشناسی"),
+    CustomizationSetting("پاورقی", "showFooterBrand", "نام سازنده", "نمایش نام سازنده برنامه"),
+    CustomizationSetting("پاورقی", "showFooterVersion", "نسخه برنامه", "نمایش شماره نسخه نصب‌شده"),
+    CustomizationSetting("ابزارها", "showCitySearch", "جستجوی شهر در تنظیمات", "نمایش کادر جستجوی شهر در صفحه تنظیمات")
+)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -139,6 +175,19 @@ private fun QandilWeatherApp() {
         NumberDisplay.usePersianDigits = savedPreference
         mutableStateOf(savedPreference)
     }
+    var use24Hour by remember {
+        val saved = displayPreferences.getBoolean("use_24_hour_clock", true)
+        NumberDisplay.use24HourClock = saved
+        mutableStateOf(saved)
+    }
+    val personalization = remember {
+        mutableStateMapOf<String, Boolean>().apply {
+            PERSONALIZATION_SETTINGS.forEach { setting ->
+                this[setting.key] = displayPreferences.getBoolean(setting.key, true)
+            }
+        }
+    }
+    var settingsVisible by remember { mutableStateOf(false) }
     var refreshKey by remember { mutableStateOf(0) }
     var notificationsEnabled by remember { mutableStateOf(repository.notificationsEnabled()) }
     var isOnline by remember { mutableStateOf(hasInternet(context)) }
@@ -148,6 +197,7 @@ private fun QandilWeatherApp() {
 
     SideEffect {
         NumberDisplay.usePersianDigits = persianDigits
+        NumberDisplay.use24HourClock = use24Hour
         (context as? ComponentActivity)?.window?.let { window ->
             window.statusBarColor = palette.top.toArgbInt()
             window.navigationBarColor = palette.bottom.toArgbInt()
@@ -241,359 +291,267 @@ private fun QandilWeatherApp() {
     val nextRainTime = rainInfo?.second
     val todayRain = data?.daily?.firstOrNull()?.rainProbability ?: 0
     val remainingMs = if (data != null) (nextRefreshAt - clock).coerceAtLeast(0L) else 0L
-
-    val backgroundMiddle = lerp(palette.top, palette.bottom, 0.52f)
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(palette.top, backgroundMiddle, palette.bottom))
-        )
-    ) {
-        WeatherAtmosphere(palette, data?.weatherCode ?: 0, data?.isDay ?: true)
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 16.dp)
-        ) {
-            SearchToolbar(
-                query, { query = it }, isOnline, notificationsEnabled,
-                onLocation = {
-                    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                    if (fine || coarse) {
-                        requestLastOrCurrentLocation(context,
-                            onLocation = { lat, lon ->
-                                scope.launch {
-                                    runCatching { WeatherApi.reverseGeocode(lat, lon) }
-                                        .onSuccess { city = it; query = ""; suggestions = emptyList() }
-                                        .onFailure { status = "نام شهر از موقعیت پیدا نشد" }
-                                }
-                            },
-                            onFailure = { status = "موقعیت GPS در دسترس نیست" }
-                        )
-                    } else locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                },
-                onNotifications = {
-                    if (notificationsEnabled) {
-                        notificationsEnabled = false
-                        repository.setNotificationsEnabled(false)
-                        cancelRainMonitoring(context)
-                        status = "اعلان‌ها خاموش شد"
-                    } else if (Build.VERSION.SDK_INT >= 33 &&
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
-                    ) notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    else {
-                        notificationsEnabled = true
-                        repository.setNotificationsEnabled(true)
-                        scheduleRainMonitoring(context)
-                        status = "اعلان بارش فعال شد"
-                        data?.let { sendRainNotifications(context, it) }
+    val onLocation = {
+        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+        if (fine || coarse) {
+            requestLastOrCurrentLocation(context,
+                onLocation = { lat, lon ->
+                    scope.launch {
+                        runCatching { WeatherApi.reverseGeocode(lat, lon) }
+                            .onSuccess { city = it; query = ""; suggestions = emptyList() }
+                            .onFailure { status = "نام شهر از موقعیت پیدا نشد" }
                     }
                 },
-                onRefresh = { refreshKey++ },
-                loading = loading,
-                persianDigits = persianDigits,
-                onPersianDigitsChange = { selected ->
-                    NumberDisplay.usePersianDigits = selected
-                    persianDigits = selected
-                    displayPreferences.edit().putBoolean("persian_digits", selected).apply()
-                }
+                onFailure = { status = "موقعیت GPS در دسترس نیست" }
             )
+        } else {
+            locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+        }
+    }
+    val onNotifications = {
+        if (notificationsEnabled) {
+            notificationsEnabled = false
+            repository.setNotificationsEnabled(false)
+            cancelRainMonitoring(context)
+            status = "اعلان‌ها خاموش شد"
+        } else if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            notificationsEnabled = true
+            repository.setNotificationsEnabled(true)
+            scheduleRainMonitoring(context)
+            status = "اعلان بارش فعال شد"
+            data?.let { sendRainNotifications(context, it) }
+        }
+        Unit
+    }
+    val onOptionChange: (String, Boolean) -> Unit = { key, enabled ->
+        personalization[key] = enabled
+        displayPreferences.edit().putBoolean(key, enabled).apply()
+    }
+    val onDigitsChange: (Boolean) -> Unit = { selected ->
+        NumberDisplay.usePersianDigits = selected
+        persianDigits = selected
+        displayPreferences.edit().putBoolean("persian_digits", selected).apply()
+    }
+    val onClockFormatChange: (Boolean) -> Unit = { selected ->
+        NumberDisplay.use24HourClock = selected
+        use24Hour = selected
+        displayPreferences.edit().putBoolean("use_24_hour_clock", selected).apply()
+    }
 
-            if (suggestions.isNotEmpty()) {
-                SearchSuggestions(suggestions) {
-                    city = it
-                    query = ""
-                    suggestions = emptyList()
+    BackHandler(enabled = settingsVisible) { settingsVisible = false }
+
+    if (settingsVisible) {
+        SettingsScreen(
+            onBack = { settingsVisible = false },
+            query = query,
+            onQueryChange = { query = it },
+            suggestions = suggestions,
+            onCitySelected = {
+                city = it
+                query = ""
+                suggestions = emptyList()
+                settingsVisible = false
+            },
+            online = isOnline,
+            notificationsEnabled = notificationsEnabled,
+            loading = loading,
+            onLocation = onLocation,
+            onNotifications = onNotifications,
+            onRefresh = { refreshKey++ },
+            persianDigits = persianDigits,
+            onPersianDigitsChange = onDigitsChange,
+            use24Hour = use24Hour,
+            on24HourChange = onClockFormatChange,
+            options = personalization,
+            onOptionChange = onOptionChange
+        )
+    } else {
+        val backgroundMiddle = lerp(palette.top, palette.bottom, 0.52f)
+        Box(
+            Modifier.fillMaxSize().background(
+                Brush.verticalGradient(listOf(palette.top, backgroundMiddle, palette.bottom))
+            )
+        ) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 16.dp)
+            ) {
+                MenuLauncher(onClick = { settingsVisible = true })
+
+                if (data != null && personalization["showHourlyForecast"] != false) {
+                    HourlyForecast(data.next24Hours(), personalization["showHourlyPrecipitation"] != false)
                 }
-            }
-
-            if (data != null && nextRainProbability >= RAIN_ALERT_THRESHOLD) {
-                RainBanner(data.city.name, nextRainProbability, nextRainTime?.let { formatTime(it) } ?: "—")
-            }
-            if (data != null && notificationsEnabled) {
-                NotificationMonitorBar(nextRainProbability, nextRainTime?.let { formatTime(it) }, todayRain)
-            }
-
-            when {
-                data != null -> {
-                    WeatherHero(data)
-                    HourlyForecast(data.next24Hours())
-                    WeeklyForecast(data.daily, data.temperature)
-                    WeatherStats(data)
-                    SunPathCard(data)
-                    TemperatureChart(data.next24Hours())
-                    PrecipitationChart(data.next24Hours())
-                    FooterInfo(status, isOnline, data.fetchedAt, remainingMs)
+                if (data != null && personalization["showRainBanner"] != false &&
+                    nextRainProbability >= RAIN_ALERT_THRESHOLD
+                ) {
+                    RainBanner(data.city.name, nextRainProbability, nextRainTime?.let { formatTime(it) } ?: "—")
                 }
-                loading -> {
-                    Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            CircularProgressIndicator(color = Color.White)
-                            Spacer(Modifier.height(14.dp))
-                            Text("در حال دریافت اطلاعات…", color = Color.White)
+                if (data != null && personalization["showNotificationMonitor"] != false && notificationsEnabled) {
+                    NotificationMonitorBar(nextRainProbability, nextRainTime?.let { formatTime(it) }, todayRain)
+                }
+
+                when {
+                    data != null -> {
+                        WeatherHero(
+                            data,
+                            showSubtitle = personalization["showCitySubtitle"] != false,
+                            showDescription = personalization["showWeatherDescription"] != false,
+                            showFeelsLike = personalization["showFeelsLike"] != false,
+                            showDailyRange = personalization["showDailyRange"] != false
+                        )
+                        if (personalization["showWeeklyForecast"] != false) {
+                            WeeklyForecast(data.daily, data.temperature, personalization["showWeeklyGraph"] != false)
+                        }
+                        if (personalization["showWeatherStats"] != false) WeatherStats(data)
+                        if (personalization["showTemperatureChart"] != false) TemperatureChart(data.next24Hours())
+                        if (personalization["showPrecipitationChart"] != false) PrecipitationChart(data.next24Hours())
+                        FooterInfo(
+                            status = status,
+                            online = isOnline,
+                            fetchedAt = data.fetchedAt,
+                            remainingMs = remainingMs,
+                            showStatus = personalization["showStatusInfo"] != false,
+                            showSource = personalization["showFooterSource"] != false,
+                            showBrand = personalization["showFooterBrand"] != false,
+                            showVersion = personalization["showFooterVersion"] != false
+                        )
+                        if (personalization["showSunPath"] != false) SunPathCard(data)
+                    }
+                    loading -> {
+                        Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
+                            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                                CircularProgressIndicator(color = Color.White)
+                                Spacer(Modifier.height(14.dp))
+                                Text("در حال دریافت اطلاعات…", color = Color.White)
+                            }
+                        }
+                    }
+                    else -> {
+                        Column(Modifier.fillMaxWidth().padding(vertical = 42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Text("دریافت اطلاعات آب‌وهوا ممکن نشد", color = Color.White, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(8.dp))
+                            Text(faTime(error ?: "اتصال اینترنت را بررسی کن"), color = Color.White.copy(alpha = .82f), textAlign = TextAlign.Center)
+                            TextButton(onClick = { refreshKey++ }) { Text("تلاش دوباره", color = Color.White) }
                         }
                     }
                 }
-                else -> {
-                    Column(Modifier.fillMaxWidth().padding(vertical = 42.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("دریافت اطلاعات آب‌وهوا ممکن نشد", color = Color.White, fontWeight = FontWeight.Bold)
-                        Spacer(Modifier.height(8.dp))
-                        Text(error ?: "اتصال اینترنت را بررسی کن", color = Color.White.copy(alpha = .82f), textAlign = TextAlign.Center)
-                        TextButton(onClick = { refreshKey++ }) { Text("تلاش دوباره", color = Color.White) }
-                    }
-                }
             }
         }
     }
 }
 
 @Composable
-private fun WeatherAtmosphere(palette: WeatherPalette, weatherCode: Int, isDay: Boolean) {
-    val animation = rememberInfiniteTransition(label = "qandil-weather-atmosphere")
-    val phase by animation.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 9_000, easing = LinearEasing)
-        ),
-        label = "atmosphere-phase"
-    )
-
-    Canvas(Modifier.fillMaxWidth().height(360.dp)) {
-        val width = size.width
-        val height = size.height
-        val sceneHeight = height * 0.92f
-        val phaseAngle = phase * 2f * Math.PI.toFloat()
-        val pulse = 0.96f + 0.04f * kotlin.math.sin(phaseAngle)
-
-        val firstCenter = Offset(width * 0.72f, height * 0.13f)
-        val secondCenter = Offset(width * 0.12f, height * 0.39f)
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0f)),
-                center = firstCenter,
-                radius = width * 0.78f
-            ),
-            radius = width * 0.78f,
-            center = firstCenter
-        )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(palette.bottom.copy(alpha = 0.42f), Color.Transparent),
-                center = secondCenter,
-                radius = width * 0.72f
-            ),
-            radius = width * 0.72f,
-            center = secondCenter
-        )
-
-        val isRain = weatherCode in 51..67 || weatherCode in 80..82 || weatherCode in 95..99
-        val isSnow = weatherCode in 71..77 || weatherCode == 85 || weatherCode == 86
-        val isFog = weatherCode == 45 || weatherCode == 48
-        val cloudAlpha = when {
-            weatherCode == 3 -> 0.25f
-            weatherCode == 2 -> 0.19f
-            weatherCode == 1 -> 0.10f
-            isFog -> 0.20f
-            isRain || isSnow -> 0.23f
-            else -> 0.05f
-        }
-
-        if (isDay && weatherCode in 0..2) {
-            val sunCenter = Offset(width * 0.82f, height * 0.145f)
-            val sunRadius = 21.dp.toPx() * pulse
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFFFFE4A8).copy(alpha = 0.20f),
-                        Color(0xFFFFD27A).copy(alpha = 0.07f),
-                        Color.Transparent
-                    ),
-                    center = sunCenter,
-                    radius = 82.dp.toPx() * pulse
-                ),
-                radius = 82.dp.toPx() * pulse,
-                center = sunCenter
-            )
-            for (index in 0 until 12) {
-                val angle = index * (Math.PI.toFloat() / 6f) + phase * 0.10f
-                val inner = sunRadius + 7.dp.toPx()
-                val outer = inner + 10.dp.toPx()
-                val start = Offset(
-                    sunCenter.x + kotlin.math.cos(angle) * inner,
-                    sunCenter.y + kotlin.math.sin(angle) * inner
-                )
-                val finish = Offset(
-                    sunCenter.x + kotlin.math.cos(angle) * outer,
-                    sunCenter.y + kotlin.math.sin(angle) * outer
-                )
-                drawLine(
-                    Color(0xFFFFE5AF).copy(alpha = 0.28f),
-                    start,
-                    finish,
-                    strokeWidth = 1.4.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-            drawCircle(Color(0xFFFFD889).copy(alpha = 0.93f), sunRadius, sunCenter)
-        } else if (!isDay) {
-            val moonCenter = Offset(width * 0.82f, height * 0.15f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0xFFBFD8FF).copy(alpha = 0.14f), Color.Transparent),
-                    center = moonCenter,
-                    radius = 68.dp.toPx()
-                ),
-                radius = 68.dp.toPx(),
-                center = moonCenter
-            )
-            drawCircle(Color(0xFFE7F0FF).copy(alpha = 0.92f), 17.dp.toPx(), moonCenter)
-            drawCircle(
-                palette.top.copy(alpha = 0.96f),
-                15.dp.toPx(),
-                Offset(moonCenter.x + 8.dp.toPx(), moonCenter.y - 6.dp.toPx())
-            )
-            val stars = listOf(
-                Offset(width * 0.65f, height * 0.09f),
-                Offset(width * 0.93f, height * 0.24f),
-                Offset(width * 0.70f, height * 0.28f),
-                Offset(width * 0.52f, height * 0.17f),
-                Offset(width * 0.91f, height * 0.07f)
-            )
-            stars.forEachIndexed { index, point ->
-                val alpha = 0.36f + 0.30f * kotlin.math.sin(phaseAngle + index).let { (it + 1f) / 2f }
-                drawCircle(Color.White.copy(alpha = alpha), (1.1f + (index % 2) * 0.5f).dp.toPx(), point)
-            }
-        }
-
-        if (cloudAlpha > 0.06f) {
-            val drift = (phase - 0.5f) * width * 0.075f
-            fun drawCloud(center: Offset, scale: Float) {
-                val cloudWidth = width * scale
-                val cloudHeight = cloudWidth * 0.24f
-                val cloudColor = Color(0xFFEAF4FF).copy(alpha = cloudAlpha)
-                val topLeft = Offset(center.x - cloudWidth * 0.48f, center.y - cloudHeight * 0.35f)
-                drawOval(
-                    brush = Brush.horizontalGradient(
-                        listOf(cloudColor.copy(alpha = cloudAlpha * 0.55f), cloudColor, cloudColor.copy(alpha = cloudAlpha * 0.65f))
-                    ),
-                    topLeft = topLeft,
-                    size = Size(cloudWidth * 0.96f, cloudHeight * 0.67f)
-                )
-                drawCircle(cloudColor, cloudHeight * 0.42f, Offset(center.x - cloudWidth * 0.20f, center.y - cloudHeight * 0.12f))
-                drawCircle(cloudColor, cloudHeight * 0.58f, Offset(center.x + cloudWidth * 0.02f, center.y - cloudHeight * 0.28f))
-                drawCircle(cloudColor, cloudHeight * 0.39f, Offset(center.x + cloudWidth * 0.27f, center.y - cloudHeight * 0.08f))
-            }
-            drawCloud(Offset(width * 0.25f + drift, height * 0.20f), 0.40f)
-            drawCloud(Offset(width * 0.77f - drift * 0.55f, height * 0.31f), 0.48f)
-            if (weatherCode == 3 || isRain || isSnow || isFog) {
-                drawCloud(Offset(width * 1.02f + drift * 0.35f, height * 0.12f), 0.36f)
-            }
-        }
-
-        if (isFog) {
-            for (index in 0 until 4) {
-                val y = sceneHeight * (0.45f + index * 0.115f)
-                val offset = kotlin.math.sin(phaseAngle + index * 0.8f) * width * 0.045f
-                drawLine(
-                    Color(0xFFDDEBFA).copy(alpha = 0.075f),
-                    Offset(-width * 0.08f + offset, y),
-                    Offset(width * 0.88f + offset, y + 5.dp.toPx()),
-                    strokeWidth = 8.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-        }
-
-        if (isRain) {
-            val count = if (weatherCode in 95..99) 34 else 26
-            for (index in 0 until count) {
-                val progress = (phase * 1.45f + index * 0.173f) % 1f
-                val baseX = ((index * 37) % 101) / 100f * width
-                val x = baseX + kotlin.math.sin(phaseAngle + index * 0.73f) * 3.dp.toPx()
-                val y = progress * sceneHeight
-                val length = (9 + (index % 4) * 2).dp.toPx()
-                drawLine(
-                    Color(0xFFCAE9FF).copy(alpha = 0.20f + (index % 3) * 0.035f),
-                    Offset(x, y),
-                    Offset(x - 3.dp.toPx(), y + length),
-                    strokeWidth = 1.35.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-        } else if (isSnow) {
-            for (index in 0 until 19) {
-                val progress = (phase * 0.72f + index * 0.217f) % 1f
-                val baseX = ((index * 53) % 101) / 100f * width
-                val x = baseX + kotlin.math.sin(phaseAngle * 0.8f + index) * (5 + index % 4).dp.toPx()
-                val y = progress * sceneHeight
-                val radius = (1.3f + (index % 3) * 0.65f).dp.toPx()
-                drawCircle(Color.White.copy(alpha = 0.48f + (index % 3) * 0.10f), radius, Offset(x, y))
+private fun MenuLauncher(onClick: () -> Unit) {
+    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier.padding(start = 4.dp).size(30.dp).clickable(onClick = onClick),
+                contentAlignment = Alignment.Center
+            ) {
+                FourSquareMenuGlyph()
             }
         }
     }
 }
+
 @Composable
-private fun SearchToolbar(
+private fun SettingsScreen(
+    onBack: () -> Unit,
     query: String,
     onQueryChange: (String) -> Unit,
+    suggestions: List<CityPlace>,
+    onCitySelected: (CityPlace) -> Unit,
     online: Boolean,
     notificationsEnabled: Boolean,
+    loading: Boolean,
     onLocation: () -> Unit,
     onNotifications: () -> Unit,
     onRefresh: () -> Unit,
-    loading: Boolean,
     persianDigits: Boolean,
-    onPersianDigitsChange: (Boolean) -> Unit
+    onPersianDigitsChange: (Boolean) -> Unit,
+    use24Hour: Boolean,
+    on24HourChange: (Boolean) -> Unit,
+    options: Map<String, Boolean>,
+    onOptionChange: (String, Boolean) -> Unit
 ) {
-    var expanded by remember { mutableStateOf(false) }
-    var settingsExpanded by remember { mutableStateOf(false) }
-
-    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
-        // Keep the launcher at the physical top-left, independent of the app language.
-        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+    Box(
+        Modifier.fillMaxSize().background(
+            Brush.verticalGradient(listOf(Color(0xFF101A2B), Color(0xFF1D2D45), Color(0xFF243A55)))
+        )
+    ) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 28.dp)
+        ) {
             Row(
                 Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    Modifier.size(46.dp)
-                        .clip(RoundedCornerShape(15.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.22f),
-                                    Color.White.copy(alpha = 0.10f)
-                                )
-                            )
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.17f), RoundedCornerShape(15.dp))
-                        .clickable { expanded = !expanded },
-                    contentAlignment = Alignment.Center
+                TextButton(onClick = onBack) {
+                    Text("‹  بازگشت", color = Color.White, fontSize = 14.sp)
+                }
+                Spacer(Modifier.weight(1f))
+                Text("تنظیمات قندیل", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+            }
+            Text(
+                "ظاهر و شیوه نمایش برنامه را مطابق سلیقه‌ات تنظیم کن.",
+                color = Color.White.copy(alpha = 0.68f),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
+            )
+
+            WeatherCard("نمایش اعداد و ساعت") {
+                Text("اعداد برنامه", color = Color.White.copy(alpha = 0.76f), fontSize = 12.sp)
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FourSquareMenuGlyph()
+                    NumberStyleChip(
+                        label = "فارسی",
+                        sample = "۱۲۳",
+                        selected = persianDigits,
+                        onClick = { onPersianDigitsChange(true) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    NumberStyleChip(
+                        label = "لاتین",
+                        sample = "123",
+                        selected = !persianDigits,
+                        onClick = { onPersianDigitsChange(false) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                Text("قالب ساعت", color = Color.White.copy(alpha = 0.76f), fontSize = 12.sp, modifier = Modifier.padding(top = 15.dp))
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    NumberStyleChip(
+                        label = "۲۴ ساعته",
+                        sample = faTime("21:05"),
+                        selected = use24Hour,
+                        onClick = { on24HourChange(true) },
+                        modifier = Modifier.weight(1f)
+                    )
+                    NumberStyleChip(
+                        label = "۱۲ ساعته",
+                        sample = faTime("09:05"),
+                        selected = !use24Hour,
+                        onClick = { on24HourChange(false) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
             }
-        }
 
-        if (expanded) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Column(
-                    Modifier.fillMaxWidth().padding(top = 8.dp)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    Color(0xE82E4058),
-                                    Color(0xD91B2B43)
-                                )
-                            )
-                        )
-                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
-                        .padding(horizontal = 12.dp, vertical = 11.dp)
-                ) {
+            WeatherCard("ابزارهای شهر و برنامه") {
+                if (options["showCitySearch"] != false) {
                     Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(13.dp))
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
                             .background(Color.White.copy(alpha = 0.10f))
                             .padding(start = 11.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
                         verticalAlignment = Alignment.CenterVertically
@@ -617,104 +575,95 @@ private fun SearchToolbar(
                                 .background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444))
                         )
                     }
-
-                    Spacer(Modifier.height(9.dp))
-                    Row(
-                        Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(Color.White.copy(alpha = 0.075f))
-                            .clickable { settingsExpanded = !settingsExpanded }
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("⚙", color = Color.White, fontSize = 17.sp)
-                        Text(
-                            "تنظیمات",
-                            color = Color.White,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            modifier = Modifier.padding(start = 8.dp)
-                        )
-                        Spacer(Modifier.weight(1f))
-                        Text(
-                            if (settingsExpanded) "بستن" else "نمایش",
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 11.sp
-                        )
+                    if (suggestions.isNotEmpty()) {
+                        SearchSuggestions(suggestions, onCitySelected)
                     }
+                }
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    SettingsActionButton("موقعیت من", "⌖", onLocation, Modifier.weight(1f))
+                    SettingsActionButton(
+                        if (notificationsEnabled) "اعلان روشن" else "اعلان خاموش",
+                        "♧",
+                        onNotifications,
+                        Modifier.weight(1f)
+                    )
+                    SettingsActionButton("تازه‌سازی", "↻", onRefresh, Modifier.weight(1f), enabled = !loading)
+                }
+                Spacer(Modifier.height(8.dp))
+                AppUpdateControl()
+            }
 
-                    if (settingsExpanded) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            Column(Modifier.weight(1f)) {
-                                Text(
-                                    "نمایش اعداد",
-                                    color = Color.White,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    "شیوه نمایش اعداد در برنامه",
-                                    color = Color.White.copy(alpha = 0.62f),
-                                    fontSize = 9.sp
-                                )
-                            }
-                            NumberStyleChip(
-                                label = "فارسی",
-                                sample = "۱۲۳",
-                                selected = persianDigits,
-                                onClick = { onPersianDigitsChange(true) },
-                                modifier = Modifier.weight(1f)
-                            )
-                            NumberStyleChip(
-                                label = "لاتین",
-                                sample = "123",
-                                selected = !persianDigits,
-                                onClick = { onPersianDigitsChange(false) },
-                                modifier = Modifier.weight(1f)
+            PERSONALIZATION_SETTINGS.groupBy { it.group }.forEach { (group, settings) ->
+                WeatherCard(group) {
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        settings.forEach { setting ->
+                            SettingsToggleRow(
+                                setting = setting,
+                                enabled = options[setting.key] != false,
+                                onChange = { onOptionChange(setting.key, it) }
                             )
                         }
-                    }
-
-                    Spacer(Modifier.height(9.dp))
-                    Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        IconButton(
-                            onClick = onLocation,
-                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                        ) {
-                            Icon(Icons.Default.LocationOn, contentDescription = "موقعیت من", tint = Color.White)
-                        }
-                        IconButton(
-                            onClick = onNotifications,
-                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                        ) {
-                            Icon(
-                                Icons.Default.Notifications,
-                                contentDescription = "اعلان بارش",
-                                tint = if (notificationsEnabled) Color(0xFFFFE082) else Color.White
-                            )
-                        }
-                        IconButton(
-                            onClick = onRefresh,
-                            enabled = !loading,
-                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
-                                .background(Color.White.copy(alpha = 0.10f))
-                        ) {
-                            Icon(Icons.Default.Refresh, contentDescription = "به‌روزرسانی", tint = Color.White)
-                        }
-                        AppUpdateControl()
                     }
                 }
             }
+            Text(
+                "تغییرات این صفحه به‌صورت خودکار ذخیره می‌شوند.",
+                color = Color.White.copy(alpha = 0.58f),
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
+            )
+        }
+    }
+}
+
+@Composable
+private fun SettingsActionButton(
+    label: String,
+    glyph: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Column(
+        modifier.clip(RoundedCornerShape(13.dp))
+            .background(Color.White.copy(alpha = if (enabled) 0.10f else 0.045f))
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(vertical = 10.dp, horizontal = 5.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(glyph, color = Color.White, fontSize = 20.sp)
+        Text(label, color = Color.White.copy(alpha = if (enabled) 0.90f else 0.45f), fontSize = 10.sp, maxLines = 1)
+    }
+}
+
+@Composable
+private fun SettingsToggleRow(
+    setting: CustomizationSetting,
+    enabled: Boolean,
+    onChange: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
+            .clickable { onChange(!enabled) }
+            .padding(vertical = 10.dp, horizontal = 4.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Column(Modifier.weight(1f).padding(end = 10.dp)) {
+            Text(faTime(setting.title), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(faTime(setting.description), color = Color.White.copy(alpha = 0.58f), fontSize = 10.sp)
+        }
+        Box(
+            Modifier.size(width = 43.dp, height = 25.dp).clip(CircleShape)
+                .background(if (enabled) Color(0xFF65A9DF) else Color.White.copy(alpha = 0.20f))
+                .padding(3.dp),
+            contentAlignment = if (enabled) Alignment.CenterEnd else Alignment.CenterStart
+        ) {
+            Box(Modifier.size(19.dp).clip(CircleShape).background(Color.White))
         }
     }
 }
@@ -746,12 +695,12 @@ private fun NumberStyleChip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            label,
+            faTime(label),
             color = Color.White.copy(alpha = 0.90f),
             fontSize = 10.sp
         )
         Text(
-            sample,
+            faTime(sample),
             color = Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
@@ -762,16 +711,15 @@ private fun NumberStyleChip(
 
 @Composable
 private fun FourSquareMenuGlyph() {
-    val tile = Modifier.size(7.dp).clip(RoundedCornerShape(2.dp))
-        .background(Color.White.copy(alpha = 0.96f))
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Box(tile)
-            Box(tile)
+    val dot = Modifier.size(5.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.97f))
+    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Box(dot)
+            Box(dot)
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            Box(tile)
-            Box(tile)
+        Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            Box(dot)
+            Box(dot)
         }
     }
 }
@@ -786,8 +734,8 @@ private fun SearchSuggestions(suggestions: List<CityPlace>, onSelect: (CityPlace
         Column {
             suggestions.take(12).forEach { result ->
                 Column(Modifier.fillMaxWidth().clickable { onSelect(result) }.padding(horizontal = 15.dp, vertical = 10.dp)) {
-                    Text(result.name, color = Color.White, fontWeight = FontWeight.Bold)
-                    if (result.subtitle.isNotBlank()) Text(result.subtitle, color = Color.White.copy(alpha = .72f), fontSize = 12.sp)
+                    Text(faTime(result.name), color = Color.White, fontWeight = FontWeight.Bold)
+                    if (result.subtitle.isNotBlank()) Text(faTime(result.subtitle), color = Color.White.copy(alpha = .72f), fontSize = 12.sp)
                 }
             }
         }
@@ -804,7 +752,7 @@ private fun RainBanner(cityName: String, probability: Int, peakTime: String) {
     ) {
         Text("🌧️", fontSize = 25.sp)
         Column(Modifier.padding(start = 10.dp)) {
-            Text("هشدار بارش · " + cityName, color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Text(faTime("هشدار بارش · " + cityName), color = Color.White, fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Text("احتمال بارش تا ساعت " + peakTime + " به " + fa(probability) + "٪ می‌رسد. آماده باشید.", color = Color.White.copy(alpha = .9f), fontSize = 12.sp)
         }
     }
@@ -831,13 +779,19 @@ private fun NotificationMonitorBar(probability: Int, time: String?, todayProbabi
 }
 
 @Composable
-private fun WeatherHero(data: WeatherSnapshot) {
+private fun WeatherHero(
+    data: WeatherSnapshot,
+    showSubtitle: Boolean = true,
+    showDescription: Boolean = true,
+    showFeelsLike: Boolean = true,
+    showDailyRange: Boolean = true
+) {
     val today = data.daily.firstOrNull()
     val high = today?.maxTemperature?.roundToInt()
     val low = today?.minTemperature?.roundToInt()
 
     Column(
-        Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 17.dp),
+        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -851,26 +805,26 @@ private fun WeatherHero(data: WeatherSnapshot) {
                 modifier = Modifier.size(19.dp)
             )
             Text(
-                data.city.name,
+                faTime(data.city.name),
                 color = Color.White,
                 fontSize = 23.sp,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.padding(start = 5.dp)
             )
         }
-        if (data.city.subtitle.isNotBlank()) {
+        if (showSubtitle && data.city.subtitle.isNotBlank()) {
             Text(
-                data.city.subtitle,
+                faTime(data.city.subtitle),
                 color = Color.White.copy(alpha = 0.62f),
                 fontSize = 11.sp,
                 modifier = Modifier.padding(top = 2.dp)
             )
         }
 
-        WeatherHeroIllustration(
-            weatherCode = data.weatherCode,
-            isDay = data.isDay,
-            modifier = Modifier.padding(top = 10.dp)
+        Text(
+            weatherIcon(data.weatherCode),
+            fontSize = 72.sp,
+            modifier = Modifier.padding(top = 9.dp, bottom = 2.dp)
         )
         Text(
             fa(data.temperature.roundToInt()) + "°",
@@ -879,24 +833,28 @@ private fun WeatherHero(data: WeatherSnapshot) {
             lineHeight = 92.sp,
             fontWeight = FontWeight.ExtraLight
         )
-        Text(
-            weatherDescription(data.weatherCode),
-            color = Color.White,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            modifier = Modifier.padding(top = 2.dp)
-                .clip(RoundedCornerShape(50))
-                .background(Color.White.copy(alpha = 0.105f))
-                .padding(horizontal = 15.dp, vertical = 6.dp)
-        )
-        Text(
-            "حس واقعی " + fa(data.feelsLike.roundToInt()) + "°",
-            color = Color.White.copy(alpha = 0.70f),
-            fontSize = 12.sp,
-            modifier = Modifier.padding(top = 5.dp)
-        )
+        if (showDescription) {
+            Text(
+                weatherDescription(data.weatherCode),
+                color = Color.White,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.padding(top = 2.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.White.copy(alpha = 0.105f))
+                    .padding(horizontal = 15.dp, vertical = 6.dp)
+            )
+        }
+        if (showFeelsLike) {
+            Text(
+                "حس واقعی " + fa(data.feelsLike.roundToInt()) + "°",
+                color = Color.White.copy(alpha = 0.70f),
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 5.dp)
+            )
+        }
 
-        if (high != null && low != null) {
+        if (showDailyRange && high != null && low != null) {
             Row(
                 Modifier.padding(top = 12.dp)
                     .clip(RoundedCornerShape(50))
@@ -908,143 +866,6 @@ private fun WeatherHero(data: WeatherSnapshot) {
             ) {
                 Text("بیشینه  " + fa(high) + "°", color = Color(0xFFFFD18B), fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 Text("کمینه  " + fa(low) + "°", color = Color(0xFFB9E4FF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-            }
-        }
-    }
-}
-
-@Composable
-private fun WeatherHeroIllustration(
-    weatherCode: Int,
-    isDay: Boolean,
-    modifier: Modifier = Modifier
-) {
-    val animation = rememberInfiniteTransition(label = "hero-weather-motion")
-    val phase by animation.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 5_200, easing = LinearEasing)
-        ),
-        label = "hero-weather-phase"
-    )
-    val isRain = weatherCode in 51..67 || weatherCode in 80..82 || weatherCode in 95..99
-    val isSnow = weatherCode in 71..77 || weatherCode in 85..86
-    val isFog = weatherCode == 45 || weatherCode == 48
-    val isClear = weatherCode == 0
-
-    Canvas(modifier.size(width = 132.dp, height = 102.dp)) {
-        val widthPx = size.width
-        val heightPx = size.height
-        val drift = kotlin.math.sin(phase * 2f * Math.PI.toFloat()) * 2.2.dp.toPx()
-        val pulse = 0.97f + 0.03f * kotlin.math.sin(phase * 2f * Math.PI.toFloat())
-        val sunCenter = Offset(widthPx * 0.35f, heightPx * 0.34f)
-        val sunRadius = 18.dp.toPx() * pulse
-
-        if (isDay && weatherCode in 0..2) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(
-                        Color(0xFFFFE6A8).copy(alpha = 0.40f),
-                        Color(0xFFFFD27A).copy(alpha = 0.13f),
-                        Color.Transparent
-                    ),
-                    center = sunCenter,
-                    radius = 45.dp.toPx()
-                ),
-                radius = 45.dp.toPx(),
-                center = sunCenter
-            )
-            repeat(12) { index ->
-                val angle = index * (Math.PI.toFloat() / 6f) + phase * 0.08f
-                val inner = sunRadius + 5.dp.toPx()
-                val outer = inner + 7.dp.toPx()
-                drawLine(
-                    Color(0xFFFFE5B2).copy(alpha = 0.72f),
-                    Offset(
-                        sunCenter.x + kotlin.math.cos(angle) * inner,
-                        sunCenter.y + kotlin.math.sin(angle) * inner
-                    ),
-                    Offset(
-                        sunCenter.x + kotlin.math.cos(angle) * outer,
-                        sunCenter.y + kotlin.math.sin(angle) * outer
-                    ),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-            drawCircle(Color(0xFFFFD98A), sunRadius, sunCenter)
-        } else if (!isDay) {
-            val moonCenter = Offset(widthPx * 0.35f, heightPx * 0.34f)
-            drawCircle(
-                brush = Brush.radialGradient(
-                    listOf(Color(0xFFBFD8FF).copy(alpha = 0.28f), Color.Transparent),
-                    center = moonCenter,
-                    radius = 43.dp.toPx()
-                ),
-                radius = 43.dp.toPx(),
-                center = moonCenter
-            )
-            drawCircle(Color(0xFFE9F2FF), 17.dp.toPx(), moonCenter)
-                drawCircle(
-                Color(0xFFD4E3F8).copy(alpha = 0.38f),
-                2.dp.toPx(),
-                Offset(moonCenter.x - 5.dp.toPx(), moonCenter.y - 4.dp.toPx())
-            )
-            drawCircle(
-                Color(0xFFD4E3F8).copy(alpha = 0.28f),
-                1.5.dp.toPx(),
-                Offset(moonCenter.x + 5.dp.toPx(), moonCenter.y + 5.dp.toPx())
-            )
-        }
-
-        val cloudColor = Color(0xFFEAF4FF)
-        val cloudShift = if (isClear) 0f else drift
-        if (!isClear) {
-            val cloudBase = Offset(widthPx * 0.29f + cloudShift, heightPx * 0.53f)
-            drawOval(
-                color = Color(0xFF8FA9C7).copy(alpha = 0.30f),
-                topLeft = Offset(cloudBase.x, cloudBase.y - 5.dp.toPx()),
-                size = Size(widthPx * 0.53f, 27.dp.toPx())
-            )
-            drawCircle(cloudColor, 14.dp.toPx(), Offset(widthPx * 0.45f + cloudShift, heightPx * 0.49f))
-            drawCircle(cloudColor, 19.dp.toPx(), Offset(widthPx * 0.59f + cloudShift, heightPx * 0.42f))
-            drawCircle(cloudColor, 13.dp.toPx(), Offset(widthPx * 0.75f + cloudShift, heightPx * 0.50f))
-            drawOval(
-                color = cloudColor,
-                topLeft = Offset(cloudBase.x, cloudBase.y - 1.dp.toPx()),
-                size = Size(widthPx * 0.53f, 23.dp.toPx())
-            )
-        }
-
-        if (isRain) {
-            repeat(6) { index ->
-                val x = widthPx * (0.37f + index * 0.075f) + cloudShift
-                val y = heightPx * 0.73f + (index % 2) * 2.dp.toPx()
-                drawLine(
-                    Color(0xFFBDEAFF).copy(alpha = 0.92f),
-                    Offset(x, y),
-                    Offset(x - 3.dp.toPx(), y + 8.dp.toPx()),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-            }
-        } else if (isSnow) {
-            repeat(6) { index ->
-                val x = widthPx * (0.37f + index * 0.075f) + cloudShift
-                val y = heightPx * 0.75f + (index % 2) * 2.dp.toPx()
-                drawCircle(Color.White.copy(alpha = 0.95f), 2.dp.toPx(), Offset(x, y))
-            }
-        } else if (isFog) {
-            repeat(3) { index ->
-                val y = heightPx * (0.72f + index * 0.09f)
-                drawLine(
-                    Color(0xFFD8E8F8).copy(alpha = 0.66f),
-                    Offset(widthPx * 0.34f, y),
-                    Offset(widthPx * 0.82f, y + 2.dp.toPx()),
-                    strokeWidth = 2.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
             }
         }
     }
@@ -1067,7 +888,7 @@ private fun WeatherCard(title: String, content: @Composable () -> Unit) {
             .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
     ) {
         Text(
-            title,
+            faTime(title),
             color = Color.White,
             fontSize = 16.sp,
             fontWeight = FontWeight.Bold
@@ -1224,7 +1045,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
 
             Text(
                 if (totalRain >= 0.1) "مقدار بارش پیش‌بینی‌شده برای هر ساعت"
-                else "در ۲۴ ساعت آینده بارش قابل‌توجهی پیش‌بینی نمی‌شود",
+                else faTime("در ۲۴ ساعت آینده بارش قابل‌توجهی پیش‌بینی نمی‌شود"),
                 color = Color.White.copy(alpha = .88f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -1239,7 +1060,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                         .background(Color.White.copy(alpha = .11f))
                         .padding(horizontal = 12.dp, vertical = 11.dp)
                 ) {
-                    Text("مجموع ۲۴ ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
+                    Text(faTime("مجموع ۲۴ ساعت"), color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(formatMillimeters(totalRain), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
                         Text(" mm", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
@@ -1323,7 +1144,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
 }
 
 @Composable
-private fun HourlyForecast(hours: List<HourForecast>) {
+private fun HourlyForecast(hours: List<HourForecast>, showPrecipitation: Boolean = true) {
     WeatherCard("🕐 پیش‌بینی ساعتی") {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1348,12 +1169,14 @@ private fun HourlyForecast(hours: List<HourForecast>) {
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    Text(
-                        formatMillimeters(hour.precipitationMm) + " mm",
-                        color = Color(0xFFD2EDFF),
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.Medium
-                    )
+                    if (showPrecipitation) {
+                        Text(
+                            formatMillimeters(hour.precipitationMm) + " mm",
+                            color = Color(0xFFD2EDFF),
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         }
@@ -1361,25 +1184,27 @@ private fun HourlyForecast(hours: List<HourForecast>) {
 }
 
 @Composable
-private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double) {
+private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, showGraph: Boolean = true) {
     WeatherCard("پیش‌بینی روزهای آینده") {
         if (days.isEmpty()) {
             Text("پیش‌بینی روزانه در دسترس نیست", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
         } else {
             val visibleDays = days.take(7)
-            val contentWidth = (visibleDays.size * 66).coerceAtLeast(66).dp
+            val dayColumnWidth = 90.dp
+            val contentWidth = (visibleDays.size * 90).coerceAtLeast(90).dp
             Column(Modifier.horizontalScroll(rememberScrollState())) {
                 Row(Modifier.width(contentWidth)) {
                     visibleDays.forEachIndexed { index, day ->
                         Column(
-                            Modifier.width(66.dp).padding(horizontal = 2.dp, vertical = 3.dp),
+                            Modifier.width(dayColumnWidth).padding(horizontal = 3.dp, vertical = 5.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                if (index == 0) "امروز" else day.label().take(3),
+                                if (index == 0) "امروز" else faTime(day.label()),
                                 color = Color.White.copy(alpha = 0.82f),
-                                fontSize = 10.sp,
-                                maxLines = 1
+                                fontSize = 11.sp,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Text(
                                 weatherIcon(day.weatherCode),
@@ -1401,45 +1226,53 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double) {
                     }
                 }
 
-                Spacer(Modifier.height(6.dp))
-                Canvas(Modifier.width(contentWidth).height(72.dp)) {
-                    val minTemp = visibleDays.minOf { it.minTemperature }
-                    val maxTemp = visibleDays.maxOf { it.maxTemperature }
-                    val span = (maxTemp - minTemp).coerceAtLeast(1.0)
-                    val topPoints = visibleDays.mapIndexed { index, day ->
-                        val x = size.width * (index + 0.5f) / visibleDays.size
-                        val y = size.height * 0.12f + (1.0 - (day.maxTemperature - minTemp) / span).toFloat() * size.height * 0.50f
-                        Offset(x, y)
+                if (showGraph) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                        horizontalArrangement = Arrangement.End,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFFFD18B)))
+                        Text(" بیشینه", color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
+                        Spacer(Modifier.width(12.dp))
+                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFB9E4FF)))
+                        Text(" کمینه", color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
                     }
-                    val bottomPoints = visibleDays.mapIndexed { index, day ->
-                        val x = size.width * (index + 0.5f) / visibleDays.size
-                        val y = size.height * 0.30f + (1.0 - (day.minTemperature - minTemp) / span).toFloat() * size.height * 0.48f
-                        Offset(x, y)
-                    }
-                    drawLine(
-                        Color.White.copy(alpha = 0.12f),
-                        Offset(0f, size.height * 0.92f),
-                        Offset(size.width, size.height * 0.92f),
-                        1.dp.toPx()
-                    )
-                    fun drawTemperatureLine(points: List<Offset>, color: Color) {
-                        if (points.size < 2) return
-                        val path = Path().apply {
-                            moveTo(points.first().x, points.first().y)
-                            points.drop(1).forEach { lineTo(it.x, it.y) }
+                    Canvas(Modifier.width(contentWidth).height(104.dp)) {
+                        val minTemp = visibleDays.minOf { it.minTemperature } - 1.0
+                        val maxTemp = visibleDays.maxOf { it.maxTemperature } + 1.0
+                        val span = (maxTemp - minTemp).coerceAtLeast(2.0)
+                        val left = 5.dp.toPx()
+                        val right = size.width - 5.dp.toPx()
+                        val top = 10.dp.toPx()
+                        val bottom = size.height - 10.dp.toPx()
+                        fun yFor(value: Double): Float =
+                            bottom - (((value - minTemp) / span).toFloat() * (bottom - top))
+                        val highPoints = visibleDays.mapIndexed { index, day ->
+                            Offset(left + (right - left) * (index + 0.5f) / visibleDays.size, yFor(day.maxTemperature))
                         }
-                        drawPath(
-                            path,
-                            color,
-                            style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
-                        )
-                        points.forEach {
-                            drawCircle(color.copy(alpha = 0.22f), 5.dp.toPx(), it)
-                            drawCircle(color, 2.4.dp.toPx(), it)
+                        val lowPoints = visibleDays.mapIndexed { index, day ->
+                            Offset(left + (right - left) * (index + 0.5f) / visibleDays.size, yFor(day.minTemperature))
                         }
+                        repeat(4) { index ->
+                            val y = top + (bottom - top) * index / 3f
+                            drawLine(Color.White.copy(alpha = 0.13f), Offset(left, y), Offset(right, y), 1.dp.toPx())
+                        }
+                        fun drawSeries(points: List<Offset>, color: Color) {
+                            if (points.size < 2) return
+                            val line = Path().apply {
+                                moveTo(points.first().x, points.first().y)
+                                points.drop(1).forEach { lineTo(it.x, it.y) }
+                            }
+                            drawPath(line, color, style = Stroke(width = 2.7.dp.toPx(), cap = StrokeCap.Round))
+                            points.forEach { point ->
+                                drawCircle(color.copy(alpha = 0.23f), 7.dp.toPx(), point)
+                                drawCircle(color, 3.dp.toPx(), point)
+                            }
+                        }
+                        drawSeries(highPoints, Color(0xFFFFD18B))
+                        drawSeries(lowPoints, Color(0xFFB9E4FF))
                     }
-                    drawTemperatureLine(topPoints, Color(0xFFFFD18B))
-                    drawTemperatureLine(bottomPoints, Color(0xFFB9E4FF))
                 }
             }
         }
@@ -1449,7 +1282,7 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double) {
 @Composable
 private fun SunPathCard(data: WeatherSnapshot) {
     val today = data.daily.firstOrNull()
-    WeatherCard("طلوع و غروب خورشید") {
+    WeatherCard("☀️ طلوع و غروب خورشید") {
         if (today == null) {
             Text("اطلاعات طلوع و غروب در دسترس نیست", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
         } else {
@@ -1459,31 +1292,48 @@ private fun SunPathCard(data: WeatherSnapshot) {
             val progress = if (sunrise != null && sunset != null && current != null && sunset > sunrise) {
                 ((current - sunrise).toFloat() / (sunset - sunrise).toFloat()).coerceIn(0f, 1f)
             } else 0.5f
-            Canvas(Modifier.fillMaxWidth().height(92.dp)) {
-                val left = 18.dp.toPx()
-                val right = size.width - 18.dp.toPx()
-                val baseline = size.height * 0.82f
-                val arcHeight = size.height * 0.62f
-                fun pointAt(t: Float): Offset {
-                    val x = left + (right - left) * t
-                    val y = baseline - kotlin.math.sin(Math.PI * t).toFloat() * arcHeight
-                    return Offset(x, y)
+
+            BoxWithConstraints(Modifier.fillMaxWidth().height(112.dp)) {
+                val left = 18.dp
+                val right = maxWidth - 18.dp
+                val baseline = 88.dp
+                val arcHeight = 62.dp
+                val sunX = left + (right - left) * progress - 12.dp
+                val sunY = baseline - arcHeight * kotlin.math.sin(Math.PI * progress).toFloat() - 13.dp
+
+                Canvas(Modifier.fillMaxSize()) {
+                    val startX = left.toPx()
+                    val endX = right.toPx()
+                    val baseY = baseline.toPx()
+                    val arc = arcHeight.toPx()
+                    fun pointAt(t: Float): Offset {
+                        val x = startX + (endX - startX) * t
+                        val y = baseY - kotlin.math.sin(Math.PI * t).toFloat() * arc
+                        return Offset(x, y)
+                    }
+                    var previous = pointAt(0f)
+                    for (step in 1..72) {
+                        val next = pointAt(step / 72f)
+                        val color = if (step <= (progress * 72f).roundToInt()) {
+                            Color(0xFFFFD18B)
+                        } else {
+                            Color.White.copy(alpha = 0.22f)
+                        }
+                        drawLine(color, previous, next, 2.5.dp.toPx(), cap = StrokeCap.Round)
+                        previous = next
+                    }
+                    val currentPoint = pointAt(progress)
+                    drawCircle(Color(0xFFFFD18B).copy(alpha = 0.18f), 17.dp.toPx(), currentPoint)
+                    drawCircle(Color(0xFFFFD18B).copy(alpha = 0.32f), 11.dp.toPx(), currentPoint)
                 }
-                var previous = pointAt(0f)
-                val markerStep = (progress * 60f).roundToInt()
-                for (step in 1..60) {
-                    val next = pointAt(step / 60f)
-                    val color = if (step <= markerStep) Color(0xFFFFD18B) else Color.White.copy(alpha = 0.20f)
-                    drawLine(color, previous, next, 2.dp.toPx(), cap = StrokeCap.Round)
-                    previous = next
-                }
-                val marker = pointAt(progress)
-                drawCircle(Color(0xFFFFD18B).copy(alpha = 0.25f), 11.dp.toPx(), marker)
-                drawCircle(Color.White, 4.dp.toPx(), marker)
-                drawCircle(Color(0xFFFFD18B), 2.dp.toPx(), marker)
+                Text(
+                    "☀️",
+                    fontSize = 23.sp,
+                    modifier = Modifier.offset(x = sunX, y = sunY)
+                )
             }
             Row(
-                Modifier.fillMaxWidth().padding(top = 1.dp),
+                Modifier.fillMaxWidth().padding(top = 0.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -1491,7 +1341,6 @@ private fun SunPathCard(data: WeatherSnapshot) {
                     Text("طلوع خورشید", color = Color.White.copy(alpha = 0.66f), fontSize = 10.sp)
                     Text(formatTime(today.sunrise), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Text("☀️", fontSize = 23.sp)
                 Column(horizontalAlignment = Alignment.End) {
                     Text("غروب خورشید", color = Color.White.copy(alpha = 0.66f), fontSize = 10.sp)
                     Text(formatTime(today.sunset), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
@@ -1619,14 +1468,40 @@ private fun StatCard(
 }
 
 @Composable
-private fun FooterInfo(status: String, online: Boolean, fetchedAt: Long, remainingMs: Long) {
+private fun FooterInfo(
+    status: String,
+    online: Boolean,
+    fetchedAt: Long,
+    remainingMs: Long,
+    showStatus: Boolean,
+    showSource: Boolean,
+    showBrand: Boolean,
+    showVersion: Boolean
+) {
     val minutes = remainingMs / 60_000L
     val seconds = (remainingMs % 60_000L) / 1_000L
     val updateTime = formatClock(Date(fetchedAt))
-    Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("منبع داده: Open-Meteo", color = Color.White.copy(alpha = .65f), fontSize = 11.sp)
-        Text("ساخته شده توسط mobin", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
-        Text("نسخه برنامه: " + faTime(BuildConfig.VERSION_NAME), color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+    Column(
+        Modifier.fillMaxWidth().padding(top = 14.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        if (showStatus) {
+            Text(
+                faTime(if (online) "متصل · " + status else "آفلاین · " + status),
+                color = Color.White.copy(alpha = .62f),
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center
+            )
+            Text(
+                faTime("دریافت: " + updateTime + "  ·  تازه‌سازی بعدی: " + String.format(Locale.US, "%02d:%02d", minutes, seconds)),
+                color = Color.White.copy(alpha = .52f),
+                fontSize = 10.sp,
+                modifier = Modifier.padding(top = 3.dp)
+            )
+        }
+        if (showSource) Text("منبع داده: Open-Meteo", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+        if (showBrand) Text("ساخته شده توسط mobin", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
+        if (showVersion) Text("نسخه برنامه: " + faTime(BuildConfig.VERSION_NAME), color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
@@ -1639,13 +1514,29 @@ private fun minutesFromTime(value: String): Int? {
 }
 
 private fun formatTime(value: String): String {
-    val match = Regex("(\\d{2}:\\d{2})").find(value)
-    return match?.value?.let { faTime(it) } ?: "—"
+    val match = Regex("(\\d{2}):(\\d{2})").find(value) ?: return "—"
+    val hour = match.groupValues[1].toIntOrNull() ?: return "—"
+    val minute = match.groupValues[2].toIntOrNull() ?: return "—"
+    if (hour !in 0..23 || minute !in 0..59) return "—"
+    if (NumberDisplay.use24HourClock) return faTime(String.format(Locale.US, "%02d:%02d", hour, minute))
+    val displayHour = when (hour % 12) { 0 -> 12; else -> hour % 12 }
+    val suffix = if (hour < 12) "AM" else "PM"
+    return faTime(String.format(Locale.US, "%02d:%02d %s", displayHour, minute, suffix))
 }
 
+internal fun appDisplayText(value: String): String = faTime(value)
+
 private fun faTime(value: String): String {
-    if (!NumberDisplay.usePersianDigits) return value
-    return value.map { char ->
+    val latin = value.map { char ->
+        when (char) {
+            '۰', '٠' -> '0'; '۱', '١' -> '1'; '۲', '٢' -> '2'; '۳', '٣' -> '3'
+            '۴', '٤' -> '4'; '۵', '٥' -> '5'; '۶', '٦' -> '6'; '۷', '٧' -> '7'
+            '۸', '٨' -> '8'; '۹', '٩' -> '9'
+            else -> char
+        }
+    }
+    if (!NumberDisplay.usePersianDigits) return latin.joinToString("")
+    return latin.map { char ->
         when (char) {
             '0' -> '۰'; '1' -> '۱'; '2' -> '۲'; '3' -> '۳'; '4' -> '۴'
             '5' -> '۵'; '6' -> '۶'; '7' -> '۷'; '8' -> '۸'; '9' -> '۹'
@@ -1657,8 +1548,8 @@ private fun faTime(value: String): String {
 private fun fa(value: Int): String = faTime(value.toString())
 
 private fun formatClock(date: Date): String {
-    val locale = if (NumberDisplay.usePersianDigits) Locale("fa", "IR") else Locale.US
-    return faTime(SimpleDateFormat("HH:mm", locale).format(date))
+    val pattern = if (NumberDisplay.use24HourClock) "HH:mm" else "hh:mm a"
+    return faTime(SimpleDateFormat(pattern, Locale.US).format(date))
 }
 
 private fun formatMillimeters(value: Double): String {
@@ -1760,11 +1651,13 @@ internal fun sendRainNotifications(context: Context, weather: WeatherSnapshot) {
 }
 
 private fun postRainNotification(context: Context, id: Int, title: String, message: String) {
+    val displayedTitle = appDisplayText(title)
+    val displayedMessage = appDisplayText(message)
     val notification = NotificationCompat.Builder(context, "qandil_rain")
         .setSmallIcon(R.drawable.ic_stat_weather)
-        .setContentTitle(title)
-        .setContentText(message)
-        .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+        .setContentTitle(displayedTitle)
+        .setContentText(displayedMessage)
+        .setStyle(NotificationCompat.BigTextStyle().bigText(displayedMessage))
         .setPriority(NotificationCompat.PRIORITY_HIGH)
         .setAutoCancel(true)
         .build()
