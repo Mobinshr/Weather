@@ -58,7 +58,8 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
+import androidx.compose.material3.Text as MaterialText
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.AlertDialog
@@ -87,8 +88,13 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -175,6 +181,11 @@ private fun QandilWeatherApp() {
         NumberDisplay.use24HourClock = saved
         mutableStateOf(saved)
     }
+    var languageCode by remember {
+        val saved = displayPreferences.getString("app_language", "fa") ?: "fa"
+        AppLanguage.currentLanguage = saved
+        mutableStateOf(saved)
+    }
     var themeMode by remember { mutableStateOf(displayPreferences.getString("theme_mode", "weather") ?: "weather") }
     var textScale by remember { mutableStateOf(displayPreferences.getFloat("text_scale", 1.0f).coerceIn(0.9f, 1.1f)) }
     var temperatureUnit by remember { mutableStateOf(displayPreferences.getString("temperature_unit", "c") ?: "c") }
@@ -245,6 +256,7 @@ private fun QandilWeatherApp() {
     SideEffect {
         NumberDisplay.usePersianDigits = persianDigits
         NumberDisplay.use24HourClock = use24Hour
+        AppLanguage.currentLanguage = languageCode
         (context as? ComponentActivity)?.window?.let { window ->
             window.statusBarColor = palette.top.toArgbInt()
             window.navigationBarColor = palette.bottom.toArgbInt()
@@ -259,7 +271,7 @@ private fun QandilWeatherApp() {
                 onLocation = { lat, lon ->
                     scope.launch {
                         status = "در حال تشخیص شهر…"
-                        runCatching { WeatherApi.reverseGeocode(lat, lon) }
+                        runCatching { WeatherApi.reverseGeocode(lat, lon, languageCode) }
                             .onSuccess { onSelectManagedCity(it) }
                             .onFailure { status = "شهر پیدا شد؛ دریافت نام آن ممکن نشد" }
                     }
@@ -327,12 +339,12 @@ private fun QandilWeatherApp() {
         refreshKey++
     }
 
-    LaunchedEffect(query) {
+    LaunchedEffect(query, languageCode) {
         val clean = query.trim()
         if (clean.length < 2) suggestions = emptyList()
         else {
             delay(350)
-            suggestions = runCatching { WeatherApi.searchCities(clean) }.getOrDefault(emptyList())
+            suggestions = runCatching { WeatherApi.searchCities(clean, languageCode) }.getOrDefault(emptyList())
         }
     }
 
@@ -349,7 +361,7 @@ private fun QandilWeatherApp() {
             requestLastOrCurrentLocation(context,
                 onLocation = { lat, lon ->
                     scope.launch {
-                        runCatching { WeatherApi.reverseGeocode(lat, lon) }
+                        runCatching { WeatherApi.reverseGeocode(lat, lon, languageCode) }
                             .onSuccess { onSelectManagedCity(it) }
                             .onFailure { status = "نام شهر از موقعیت پیدا نشد" }
                     }
@@ -393,6 +405,12 @@ private fun QandilWeatherApp() {
         use24Hour = selected
         displayPreferences.edit().putBoolean("use_24_hour_clock", selected).apply()
     }
+    val onLanguageChange: (String) -> Unit = { selected ->
+        val safeLanguage = selected.takeIf { it in setOf("fa", "ckb", "en", "ar") } ?: "fa"
+        languageCode = safeLanguage
+        AppLanguage.currentLanguage = safeLanguage
+        displayPreferences.edit().putString("app_language", safeLanguage).apply()
+    }
     val onThemeChange: (String) -> Unit = { selected ->
         themeMode = selected
         displayPreferences.edit().putString("theme_mode", selected).apply()
@@ -433,6 +451,7 @@ private fun QandilWeatherApp() {
         }
         editor.putBoolean("persian_digits", true)
             .putBoolean("use_24_hour_clock", true)
+            .putString("app_language", "fa")
             .putString("theme_mode", "weather")
             .putFloat("text_scale", 1.0f)
             .putString("temperature_unit", "c")
@@ -446,6 +465,8 @@ private fun QandilWeatherApp() {
         NumberDisplay.usePersianDigits = true
         use24Hour = true
         NumberDisplay.use24HourClock = true
+        languageCode = "fa"
+        AppLanguage.currentLanguage = "fa"
         themeMode = "weather"
         textScale = 1.0f
         temperatureUnit = "c"
@@ -470,7 +491,10 @@ private fun QandilWeatherApp() {
         }
     }
 
-    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = textScale)) {
+    CompositionLocalProvider(
+        LocalDensity provides Density(LocalDensity.current.density, fontScale = textScale),
+        LocalLayoutDirection provides AppLanguage.layoutDirection(languageCode)
+    ) {
     if (activeScreen == "settings") {
         SettingsScreen(
             onBack = { activeScreen = "home" },
@@ -478,6 +502,8 @@ private fun QandilWeatherApp() {
             loading = loading,
             onNotifications = onNotifications,
             onRefresh = { refreshKey++ },
+            languageCode = languageCode,
+            onLanguageChange = onLanguageChange,
             persianDigits = persianDigits,
             onPersianDigitsChange = onDigitsChange,
             use24Hour = use24Hour,
@@ -535,7 +561,7 @@ private fun QandilWeatherApp() {
 
                 when {
                     data != null -> {
-                        WeatherHero(data, temperatureUnit = temperatureUnit)
+                        WeatherHero(data, temperatureUnit = temperatureUnit, languageCode = languageCode)
                         if (nextRainProbability >= rainAlertThreshold) {
                             RainBanner(data.city.name, nextRainProbability, nextRainTime?.let { formatTime(it) } ?: "—")
                         }
@@ -544,7 +570,7 @@ private fun QandilWeatherApp() {
                         }
                         if (personalization["showWeeklyForecast"] != false) {
                             WeatherSectionDivider()
-                            WeeklyForecast(data.daily, data.temperature, temperatureUnit = temperatureUnit)
+                            WeeklyForecast(data.daily, data.temperature, temperatureUnit = temperatureUnit, languageCode = languageCode)
                         }
                         if (personalization["showWeatherStats"] != false) {
                             WeatherSectionDivider()
@@ -674,6 +700,8 @@ private fun MenuLauncher(onClick: () -> Unit) {
 @Composable
 private fun SettingsScreen(
     onBack: () -> Unit,
+    languageCode: String,
+    onLanguageChange: (String) -> Unit,
     notificationsEnabled: Boolean,
     loading: Boolean,
     onNotifications: (Boolean) -> Unit,
@@ -708,13 +736,11 @@ private fun SettingsScreen(
     )) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 28.dp)) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("تنظیمات قندیل", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onBack) {
-                        Text("بازگشت", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
-                    }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("تنظیمات قندیل", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onBack) {
+                    Text("بازگشت", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
                 }
             }
             Text(
@@ -740,6 +766,14 @@ private fun SettingsScreen(
                 SettingsChoiceRow("قالب ساعت", if (use24Hour) "24" else "12",
                     listOf("24" to "۲۴ ساعته", "12" to "۱۲ ساعته"),
                     { on24HourChange(it == "24") }, expanded = true)
+                SettingsChoiceRow(
+                    "زبان برنامه",
+                    languageCode,
+                    listOf("fa" to "فارسی", "ckb" to "کوردی سورانی", "en" to "English", "ar" to "العربية"),
+                    onLanguageChange,
+                    expanded = true,
+                    expandedColumns = 2
+                )
             }
 
             WeatherCard("واحدهای اندازه‌گیری") {
@@ -844,13 +878,11 @@ private fun CityManagementScreen(
     )) {
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 28.dp)) {
-            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("مدیریت شهرها", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.weight(1f))
-                    TextButton(onClick = onBack) {
-                        Text("بازگشت", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
-                    }
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text("مدیریت شهرها", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.weight(1f))
+                TextButton(onClick = onBack) {
+                    Text("بازگشت", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
                 }
             }
             Text(
@@ -1184,6 +1216,7 @@ private fun NotificationMonitorBar(probability: Int, time: String?, todayProbabi
 private fun WeatherHero(
     data: WeatherSnapshot,
     temperatureUnit: String = "c",
+    languageCode: String = "fa",
     showSubtitle: Boolean = true,
     showDescription: Boolean = true,
     showFeelsLike: Boolean = true,
@@ -1238,7 +1271,7 @@ private fun WeatherHero(
         )
         if (showDescription) {
             Text(
-                weatherDescription(data.weatherCode),
+                weatherDescription(data.weatherCode, languageCode),
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -1554,7 +1587,7 @@ private fun HourlyForecast(hours: List<HourForecast>, temperatureUnit: String = 
 }
 
 @Composable
-private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, temperatureUnit: String = "c", showGraph: Boolean = true) {
+private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, temperatureUnit: String = "c", languageCode: String = "fa", showGraph: Boolean = true) {
     WeatherCard("پیش‌بینی روزهای آینده") {
         if (days.isEmpty()) {
             Text("پیش‌بینی روزانه در دسترس نیست", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
@@ -1570,7 +1603,7 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
-                                if (index == 0) "امروز" else faTime(day.label()),
+                                if (index == 0) "امروز" else faTime(day.label(languageCode)),
                                 color = Color.White.copy(alpha = 0.82f),
                                 fontSize = 11.sp,
                                 maxLines = 1,
@@ -1769,10 +1802,13 @@ private fun WeatherStats(data: WeatherSnapshot, windUnit: String = "kmh", pressu
                 WeatherMetric("☀️", "شاخص UV", fa(uv.roundToInt()), uvLabel, Modifier.weight(1f))
                 WeatherMetric("🌬️", "کیفیت هوا", aqi?.let { fa(it) } ?: "—", aqiLabel, Modifier.weight(1f))
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WeatherMetric("📊", "فشار هوا", formatPressure(data.pressure, pressureUnit), pressureNote, Modifier.weight(1f))
-                Spacer(Modifier.weight(1f))
-            }
+            WeatherMetric(
+                "📊",
+                "فشار هوا",
+                formatPressure(data.pressure, pressureUnit),
+                pressureNote,
+                Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -1890,7 +1926,48 @@ private fun formatTime(value: String): String {
     return faTime(String.format(Locale.US, "%02d:%02d %s", displayHour, minute, suffix))
 }
 
-internal fun appDisplayText(value: String): String = faTime(value)
+internal fun appDisplayText(value: String): String = faTime(AppLanguage.text(value))
+
+@Composable
+private fun Text(
+    text: String,
+    modifier: Modifier = Modifier,
+    color: Color = Color.Unspecified,
+    fontSize: TextUnit = TextUnit.Unspecified,
+    fontStyle: FontStyle? = null,
+    fontWeight: FontWeight? = null,
+    fontFamily: FontFamily? = null,
+    letterSpacing: TextUnit = TextUnit.Unspecified,
+    textDecoration: TextDecoration? = null,
+    textAlign: TextAlign? = null,
+    lineHeight: TextUnit = TextUnit.Unspecified,
+    overflow: TextOverflow = TextOverflow.Clip,
+    softWrap: Boolean = true,
+    maxLines: Int = Int.MAX_VALUE,
+    minLines: Int = 1,
+    onTextLayout: (TextLayoutResult) -> Unit = {},
+    style: TextStyle = LocalTextStyle.current
+) {
+    MaterialText(
+        text = AppLanguage.text(text),
+        modifier = modifier,
+        color = color,
+        fontSize = fontSize,
+        fontStyle = fontStyle,
+        fontWeight = fontWeight,
+        fontFamily = fontFamily,
+        letterSpacing = letterSpacing,
+        textDecoration = textDecoration,
+        textAlign = textAlign,
+        lineHeight = lineHeight,
+        overflow = overflow,
+        softWrap = softWrap,
+        maxLines = maxLines,
+        minLines = minLines,
+        onTextLayout = onTextLayout,
+        style = style
+    )
+}
 
 private fun faTime(value: String): String {
     val latin = value.map { char ->
