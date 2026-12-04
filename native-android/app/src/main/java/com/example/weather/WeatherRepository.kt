@@ -37,7 +37,7 @@ class WeatherRepository(context: Context) {
         }
         val parsed = runCatching {
             val array = JSONArray(stored)
-            buildList {
+            buildList<CityPlace> {
                 for (index in 0 until array.length()) {
                     val item = array.optJSONObject(index) ?: continue
                     val city = runCatching { cityFromJson(item) }.getOrNull() ?: continue
