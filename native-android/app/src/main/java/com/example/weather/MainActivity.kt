@@ -335,10 +335,10 @@ private fun WeatherAtmosphere(palette: WeatherPalette, weatherCode: Int, isDay: 
         label = "atmosphere-phase"
     )
 
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxWidth().height(360.dp)) {
         val width = size.width
         val height = size.height
-        val sceneHeight = height * 0.46f
+        val sceneHeight = height * 0.92f
         val phaseAngle = phase * 2f * Math.PI.toFloat()
         val pulse = 0.96f + 0.04f * kotlin.math.sin(phaseAngle)
 
@@ -643,24 +643,27 @@ private fun WeatherHero(data: WeatherSnapshot) {
             )
         }
 
-        Text(
-            weatherIcon(data.weatherCode),
-            fontSize = 48.sp,
-            modifier = Modifier.padding(top = 13.dp)
+        WeatherHeroIllustration(
+            weatherCode = data.weatherCode,
+            isDay = data.isDay,
+            modifier = Modifier.padding(top = 10.dp)
         )
         Text(
             fa(data.temperature.roundToInt()) + "°",
             color = Color.White,
-            fontSize = 82.sp,
-            lineHeight = 88.sp,
+            fontSize = 88.sp,
+            lineHeight = 92.sp,
             fontWeight = FontWeight.ExtraLight
         )
         Text(
             weatherDescription(data.weatherCode),
-            color = Color.White.copy(alpha = 0.92f),
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(top = 1.dp)
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 2.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.105f))
+                .padding(horizontal = 15.dp, vertical = 6.dp)
         )
         Text(
             "حس واقعی " + fa(data.feelsLike.roundToInt()) + "°",
@@ -687,25 +690,160 @@ private fun WeatherHero(data: WeatherSnapshot) {
 }
 
 @Composable
+private fun WeatherHeroIllustration(
+    weatherCode: Int,
+    isDay: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val animation = rememberInfiniteTransition(label = "hero-weather-motion")
+    val phase by animation.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5_200, easing = LinearEasing)
+        ),
+        label = "hero-weather-phase"
+    )
+    val isRain = weatherCode in 51..67 || weatherCode in 80..82 || weatherCode in 95..99
+    val isSnow = weatherCode in 71..77 || weatherCode in 85..86
+    val isFog = weatherCode == 45 || weatherCode == 48
+    val isClear = weatherCode == 0
+
+    Canvas(modifier.size(width = 132.dp, height = 102.dp)) {
+        val widthPx = size.width
+        val heightPx = size.height
+        val drift = kotlin.math.sin(phase * 2f * Math.PI.toFloat()) * 2.2.dp.toPx()
+        val pulse = 0.97f + 0.03f * kotlin.math.sin(phase * 2f * Math.PI.toFloat())
+        val sunCenter = Offset(widthPx * 0.35f, heightPx * 0.34f)
+        val sunRadius = 18.dp.toPx() * pulse
+
+        if (isDay && weatherCode in 0..2) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(
+                        Color(0xFFFFE6A8).copy(alpha = 0.40f),
+                        Color(0xFFFFD27A).copy(alpha = 0.13f),
+                        Color.Transparent
+                    ),
+                    center = sunCenter,
+                    radius = 45.dp.toPx()
+                ),
+                radius = 45.dp.toPx(),
+                center = sunCenter
+            )
+            repeat(12) { index ->
+                val angle = index * (Math.PI.toFloat() / 6f) + phase * 0.08f
+                val inner = sunRadius + 5.dp.toPx()
+                val outer = inner + 7.dp.toPx()
+                drawLine(
+                    Color(0xFFFFE5B2).copy(alpha = 0.72f),
+                    Offset(
+                        sunCenter.x + kotlin.math.cos(angle) * inner,
+                        sunCenter.y + kotlin.math.sin(angle) * inner
+                    ),
+                    Offset(
+                        sunCenter.x + kotlin.math.cos(angle) * outer,
+                        sunCenter.y + kotlin.math.sin(angle) * outer
+                    ),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+            drawCircle(Color(0xFFFFD98A), sunRadius, sunCenter)
+        } else if (!isDay) {
+            val moonCenter = Offset(widthPx * 0.35f, heightPx * 0.34f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFFBFD8FF).copy(alpha = 0.28f), Color.Transparent),
+                    center = moonCenter,
+                    radius = 43.dp.toPx()
+                ),
+                radius = 43.dp.toPx(),
+                center = moonCenter
+            )
+            drawCircle(Color(0xFFE9F2FF), 17.dp.toPx(), moonCenter)
+            drawCircle(
+                Color(0xFF17283F),
+                15.dp.toPx(),
+                Offset(moonCenter.x + 8.dp.toPx(), moonCenter.y - 7.dp.toPx())
+            )
+        }
+
+        val cloudColor = Color(0xFFEAF4FF)
+        val cloudShift = if (isClear) 0f else drift
+        if (!isClear || !isDay) {
+            val cloudBase = Offset(widthPx * 0.29f + cloudShift, heightPx * 0.53f)
+            drawOval(
+                color = Color(0xFF8FA9C7).copy(alpha = 0.30f),
+                topLeft = Offset(cloudBase.x, cloudBase.y - 5.dp.toPx()),
+                size = Size(widthPx * 0.53f, 27.dp.toPx())
+            )
+            drawCircle(cloudColor, 14.dp.toPx(), Offset(widthPx * 0.45f + cloudShift, heightPx * 0.49f))
+            drawCircle(cloudColor, 19.dp.toPx(), Offset(widthPx * 0.59f + cloudShift, heightPx * 0.42f))
+            drawCircle(cloudColor, 13.dp.toPx(), Offset(widthPx * 0.75f + cloudShift, heightPx * 0.50f))
+            drawOval(
+                color = cloudColor,
+                topLeft = Offset(cloudBase.x, cloudBase.y - 1.dp.toPx()),
+                size = Size(widthPx * 0.53f, 23.dp.toPx())
+            )
+        }
+
+        if (isRain) {
+            repeat(6) { index ->
+                val x = widthPx * (0.37f + index * 0.075f) + cloudShift
+                val y = heightPx * 0.73f + (index % 2) * 2.dp.toPx()
+                drawLine(
+                    Color(0xFFBDEAFF).copy(alpha = 0.92f),
+                    Offset(x, y),
+                    Offset(x - 3.dp.toPx(), y + 8.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        } else if (isSnow) {
+            repeat(6) { index ->
+                val x = widthPx * (0.37f + index * 0.075f) + cloudShift
+                val y = heightPx * 0.75f + (index % 2) * 2.dp.toPx()
+                drawCircle(Color.White.copy(alpha = 0.95f), 2.dp.toPx(), Offset(x, y))
+            }
+        } else if (isFog) {
+            repeat(3) { index ->
+                val y = heightPx * (0.72f + index * 0.09f)
+                drawLine(
+                    Color(0xFFD8E8F8).copy(alpha = 0.66f),
+                    Offset(widthPx * 0.34f, y),
+                    Offset(widthPx * 0.82f, y + 2.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun WeatherCard(title: String, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(21.dp)
+    val shape = RoundedCornerShape(24.dp)
     Column(
-        Modifier.fillMaxWidth().padding(top = 10.dp).clip(shape)
+        Modifier.fillMaxWidth().padding(top = 12.dp).clip(shape)
             .background(
                 Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.105f), Color.White.copy(alpha = 0.055f))
+                    listOf(
+                        Color.White.copy(alpha = 0.135f),
+                        Color(0xFFB8D5F5).copy(alpha = 0.075f)
+                    )
                 )
             )
-            .border(1.dp, Color.White.copy(alpha = 0.105f), shape)
-            .padding(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 14.dp)
+            .border(1.dp, Color.White.copy(alpha = 0.13f), shape)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
     ) {
         Text(
             title,
             color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold
         )
-        Spacer(Modifier.height(11.dp))
+        Spacer(Modifier.height(13.dp))
         content()
     }
 }
@@ -1193,17 +1331,19 @@ private fun WeatherStats(data: WeatherSnapshot) {
 
 @Composable
 private fun WeatherMetric(icon: String, label: String, value: String, note: String, modifier: Modifier = Modifier) {
+    val tileShape = RoundedCornerShape(19.dp)
     Column(
-        modifier.height(104.dp).clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.065f))
-            .padding(horizontal = 11.dp, vertical = 9.dp),
+        modifier.height(112.dp).clip(tileShape)
+            .background(Color.White.copy(alpha = 0.085f))
+            .border(1.dp, Color.White.copy(alpha = 0.085f), tileShape)
+            .padding(horizontal = 11.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(icon, fontSize = 18.sp)
-            Text(label, color = Color.White.copy(alpha = 0.70f), fontSize = 10.sp, modifier = Modifier.padding(start = 6.dp))
+            Text(icon, fontSize = 19.sp)
+            Text(label, color = Color.White.copy(alpha = 0.76f), fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp))
         }
-        Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+        Text(value, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
         Text(note, color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
     }
 }
