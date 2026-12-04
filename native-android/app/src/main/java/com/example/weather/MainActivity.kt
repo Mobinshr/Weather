@@ -226,7 +226,7 @@ private fun QandilWeatherApp() {
             Brush.verticalGradient(listOf(palette.top, backgroundMiddle, palette.bottom))
         )
     ) {
-        WeatherAtmosphere(palette)
+        WeatherAtmosphere(palette, data?.weatherCode ?: 0, data?.isDay ?: true)
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                 .padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 16.dp)
@@ -319,40 +319,191 @@ private fun QandilWeatherApp() {
 }
 
 @Composable
-private fun WeatherAtmosphere(palette: WeatherPalette) {
+private fun WeatherAtmosphere(palette: WeatherPalette, weatherCode: Int, isDay: Boolean) {
+    val animation = rememberInfiniteTransition(label = "qandil-weather-atmosphere")
+    val phase by animation.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 9_000, easing = LinearEasing)
+        ),
+        label = "atmosphere-phase"
+    )
+
     Canvas(Modifier.fillMaxSize()) {
-        val firstCenter = Offset(size.width * 0.72f, size.height * 0.13f)
-        val secondCenter = Offset(size.width * 0.12f, size.height * 0.39f)
+        val width = size.width
+        val height = size.height
+        val sceneHeight = height * 0.46f
+        val phaseAngle = phase * 2f * Math.PI.toFloat()
+        val pulse = 0.96f + 0.04f * kotlin.math.sin(phaseAngle)
+
+        val firstCenter = Offset(width * 0.72f, height * 0.13f)
+        val secondCenter = Offset(width * 0.12f, height * 0.39f)
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color.White.copy(alpha = 0.13f), Color.White.copy(alpha = 0f)),
+                colors = listOf(Color.White.copy(alpha = 0.15f), Color.White.copy(alpha = 0f)),
                 center = firstCenter,
-                radius = size.width * 0.78f
+                radius = width * 0.78f
             ),
-            radius = size.width * 0.78f,
+            radius = width * 0.78f,
             center = firstCenter
         )
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(palette.bottom.copy(alpha = 0.42f), Color.Transparent),
                 center = secondCenter,
-                radius = size.width * 0.72f
+                radius = width * 0.72f
             ),
-            radius = size.width * 0.72f,
+            radius = width * 0.72f,
             center = secondCenter
         )
-        drawCircle(
-            brush = Brush.radialGradient(
-                colors = listOf(Color(0xFFB7D7F2).copy(alpha = 0.07f), Color.Transparent),
-                center = Offset(size.width * 0.88f, size.height * 0.62f),
-                radius = size.width * 0.68f
-            ),
-            radius = size.width * 0.68f,
-            center = Offset(size.width * 0.88f, size.height * 0.62f)
-        )
+
+        val isRain = weatherCode in 51..67 || weatherCode in 80..82 || weatherCode in 95..99
+        val isSnow = weatherCode in 71..77 || weatherCode == 85 || weatherCode == 86
+        val isFog = weatherCode == 45 || weatherCode == 48
+        val cloudAlpha = when {
+            weatherCode == 3 -> 0.25f
+            weatherCode == 2 -> 0.19f
+            weatherCode == 1 -> 0.10f
+            isFog -> 0.20f
+            isRain || isSnow -> 0.23f
+            else -> 0.05f
+        }
+
+        if (isDay && weatherCode in 0..2) {
+            val sunCenter = Offset(width * 0.82f, height * 0.145f)
+            val sunRadius = 21.dp.toPx() * pulse
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFFFE4A8).copy(alpha = 0.20f),
+                        Color(0xFFFFD27A).copy(alpha = 0.07f),
+                        Color.Transparent
+                    ),
+                    center = sunCenter,
+                    radius = 82.dp.toPx() * pulse
+                ),
+                radius = 82.dp.toPx() * pulse,
+                center = sunCenter
+            )
+            for (index in 0 until 12) {
+                val angle = index * (Math.PI.toFloat() / 6f) + phase * 0.10f
+                val inner = sunRadius + 7.dp.toPx()
+                val outer = inner + 10.dp.toPx()
+                val start = Offset(
+                    sunCenter.x + kotlin.math.cos(angle) * inner,
+                    sunCenter.y + kotlin.math.sin(angle) * inner
+                )
+                val finish = Offset(
+                    sunCenter.x + kotlin.math.cos(angle) * outer,
+                    sunCenter.y + kotlin.math.sin(angle) * outer
+                )
+                drawLine(
+                    Color(0xFFFFE5AF).copy(alpha = 0.28f),
+                    start,
+                    finish,
+                    strokeWidth = 1.4.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+            drawCircle(Color(0xFFFFD889).copy(alpha = 0.93f), sunRadius, sunCenter)
+        } else if (!isDay) {
+            val moonCenter = Offset(width * 0.82f, height * 0.15f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFFBFD8FF).copy(alpha = 0.14f), Color.Transparent),
+                    center = moonCenter,
+                    radius = 68.dp.toPx()
+                ),
+                radius = 68.dp.toPx(),
+                center = moonCenter
+            )
+            drawCircle(Color(0xFFE7F0FF).copy(alpha = 0.92f), 17.dp.toPx(), moonCenter)
+            drawCircle(
+                palette.top.copy(alpha = 0.96f),
+                15.dp.toPx(),
+                Offset(moonCenter.x + 8.dp.toPx(), moonCenter.y - 6.dp.toPx())
+            )
+            val stars = listOf(
+                Offset(width * 0.65f, height * 0.09f),
+                Offset(width * 0.93f, height * 0.24f),
+                Offset(width * 0.70f, height * 0.28f),
+                Offset(width * 0.52f, height * 0.17f),
+                Offset(width * 0.91f, height * 0.07f)
+            )
+            stars.forEachIndexed { index, point ->
+                val alpha = 0.36f + 0.30f * kotlin.math.sin(phaseAngle + index).let { (it + 1f) / 2f }
+                drawCircle(Color.White.copy(alpha = alpha), (1.1f + (index % 2) * 0.5f).dp.toPx(), point)
+            }
+        }
+
+        if (cloudAlpha > 0.06f) {
+            val drift = (phase - 0.5f) * width * 0.075f
+            fun drawCloud(center: Offset, scale: Float) {
+                val cloudWidth = width * scale
+                val cloudHeight = cloudWidth * 0.24f
+                val cloudColor = Color(0xFFEAF4FF).copy(alpha = cloudAlpha)
+                val topLeft = Offset(center.x - cloudWidth * 0.48f, center.y - cloudHeight * 0.35f)
+                drawOval(
+                    brush = Brush.horizontalGradient(
+                        listOf(cloudColor.copy(alpha = cloudAlpha * 0.55f), cloudColor, cloudColor.copy(alpha = cloudAlpha * 0.65f))
+                    ),
+                    topLeft = topLeft,
+                    size = Size(cloudWidth * 0.96f, cloudHeight * 0.67f)
+                )
+                drawCircle(cloudColor, cloudHeight * 0.42f, Offset(center.x - cloudWidth * 0.20f, center.y - cloudHeight * 0.12f))
+                drawCircle(cloudColor, cloudHeight * 0.58f, Offset(center.x + cloudWidth * 0.02f, center.y - cloudHeight * 0.28f))
+                drawCircle(cloudColor, cloudHeight * 0.39f, Offset(center.x + cloudWidth * 0.27f, center.y - cloudHeight * 0.08f))
+            }
+            drawCloud(Offset(width * 0.25f + drift, height * 0.20f), 0.40f)
+            drawCloud(Offset(width * 0.77f - drift * 0.55f, height * 0.31f), 0.48f)
+            if (weatherCode == 3 || isRain || isSnow || isFog) {
+                drawCloud(Offset(width * 1.02f + drift * 0.35f, height * 0.12f), 0.36f)
+            }
+        }
+
+        if (isFog) {
+            for (index in 0 until 4) {
+                val y = sceneHeight * (0.45f + index * 0.115f)
+                val offset = kotlin.math.sin(phaseAngle + index * 0.8f) * width * 0.045f
+                drawLine(
+                    Color(0xFFDDEBFA).copy(alpha = 0.075f),
+                    Offset(-width * 0.08f + offset, y),
+                    Offset(width * 0.88f + offset, y + 5.dp.toPx()),
+                    strokeWidth = 8.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+
+        if (isRain) {
+            val count = if (weatherCode in 95..99) 34 else 26
+            for (index in 0 until count) {
+                val progress = (phase * 1.45f + index * 0.173f) % 1f
+                val baseX = ((index * 37) % 101) / 100f * width
+                val x = baseX + kotlin.math.sin(phaseAngle + index * 0.73f) * 3.dp.toPx()
+                val y = progress * sceneHeight
+                val length = (9 + (index % 4) * 2).dp.toPx()
+                drawLine(
+                    Color(0xFFCAE9FF).copy(alpha = 0.20f + (index % 3) * 0.035f),
+                    Offset(x, y),
+                    Offset(x - 3.dp.toPx(), y + length),
+                    strokeWidth = 1.35.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        } else if (isSnow) {
+            for (index in 0 until 19) {
+                val progress = (phase * 0.72f + index * 0.217f) % 1f
+                val baseX = ((index * 53) % 101) / 100f * width
+                val x = baseX + kotlin.math.sin(phaseAngle * 0.8f + index) * (5 + index % 4).dp.toPx()
+                val y = progress * sceneHeight
+                val radius = (1.3f + (index % 3) * 0.65f).dp.toPx()
+                drawCircle(Color.White.copy(alpha = 0.48f + (index % 3) * 0.10f), radius, Offset(x, y))
+            }
+        }
     }
 }
-
 @Composable
 private fun SearchToolbar(
     query: String,
