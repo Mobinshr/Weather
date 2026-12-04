@@ -60,6 +60,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -82,6 +84,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -100,9 +104,8 @@ import java.util.Date
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private const val REFRESH_INTERVAL_MS = 5L * 60L * 1000L
-private const val RAIN_ALERT_THRESHOLD = 60
-private const val TODAY_RAIN_THRESHOLD = 70
+private const val DEFAULT_REFRESH_INTERVAL_MINUTES = 5
+private const val DEFAULT_RAIN_ALERT_THRESHOLD = 60
 private const val RAIN_WINDOW_HOURS = 6
 
 internal object NumberDisplay {
@@ -120,26 +123,13 @@ private data class CustomizationSetting(
     val description: String
 )
 
-private val PERSONALIZATION_SETTINGS = listOf(
-    CustomizationSetting("نمایش صفحه اصلی", "showCitySubtitle", "استان و کشور شهر", "نمایش اطلاعات تکمیلی شهر زیر نام آن"),
-    CustomizationSetting("نمایش صفحه اصلی", "showWeatherDescription", "شرح وضعیت هوا", "نمایش عبارتی مثل ابری یا بارانی"),
-    CustomizationSetting("نمایش صفحه اصلی", "showFeelsLike", "دمای حس‌شده", "نمایش دمایی که بدن احساس می‌کند"),
-    CustomizationSetting("نمایش صفحه اصلی", "showDailyRange", "بیشینه و کمینه امروز", "نمایش بالاترین و پایین‌ترین دمای روز"),
-    CustomizationSetting("پیش‌بینی", "showHourlyForecast", "پیش‌بینی ساعتی", "نمایش نوار ۲۴ ساعت آینده"),
-    CustomizationSetting("پیش‌بینی", "showHourlyPrecipitation", "مقدار بارش ساعتی", "نمایش میلی‌متر بارش در کارت ساعتی"),
-    CustomizationSetting("پیش‌بینی", "showWeeklyForecast", "پیش‌بینی روزهای آینده", "نمایش کارت هفتگی"),
-    CustomizationSetting("پیش‌بینی", "showWeeklyGraph", "نمودار دمای هفتگی", "نمایش خط بیشینه و کمینه در پیش‌بینی هفتگی"),
-    CustomizationSetting("نمودارها", "showTemperatureChart", "نمودار دمای ۲۴ ساعت", "نمایش روند تغییرات دما"),
-    CustomizationSetting("نمودارها", "showPrecipitationChart", "نمودار بارش ۲۴ ساعت", "نمایش مقدار بارش در ساعت‌های آینده"),
-    CustomizationSetting("نمودارها", "showSunPath", "مسیر طلوع و غروب", "نمایش جایگاه فعلی خورشید روی مسیر روز"),
-    CustomizationSetting("اطلاعات و اعلان‌ها", "showRainBanner", "هشدار بارش", "نمایش هشدار در صورت احتمال بارش زیاد"),
-    CustomizationSetting("اطلاعات و اعلان‌ها", "showNotificationMonitor", "نوار پایش بارش", "نمایش وضعیت پایش اعلان‌های بارش"),
-    CustomizationSetting("اطلاعات و اعلان‌ها", "showWeatherStats", "اطلاعات تکمیلی هوا", "نمایش رطوبت، باد، فشار و شاخص‌های هوا"),
-    CustomizationSetting("پاورقی", "showStatusInfo", "وضعیت اتصال و به‌روزرسانی", "نمایش وضعیت دریافت اطلاعات و زمان تازه‌سازی"),
-    CustomizationSetting("پاورقی", "showFooterSource", "منبع داده", "نمایش سرویس تأمین‌کننده اطلاعات هواشناسی"),
-    CustomizationSetting("پاورقی", "showFooterBrand", "نام سازنده", "نمایش نام سازنده برنامه"),
-    CustomizationSetting("پاورقی", "showFooterVersion", "نسخه برنامه", "نمایش شماره نسخه نصب‌شده"),
-    CustomizationSetting("ابزارها", "showCitySearch", "جستجوی شهر در تنظیمات", "نمایش کادر جستجوی شهر در صفحه تنظیمات")
+private val LAYOUT_SETTINGS = listOf(
+    CustomizationSetting("چیدمان صفحه اصلی", "showWeeklyForecast", "پیش‌بینی روزهای آینده", "نمایش پیش‌بینی هفتگی"),
+    CustomizationSetting("چیدمان صفحه اصلی", "showWeatherStats", "اطلاعات تکمیلی هوا", "نمایش رطوبت، باد، فشار و شاخص‌های هوا"),
+    CustomizationSetting("چیدمان صفحه اصلی", "showHourlyForecast", "پیش‌بینی ساعتی", "نمایش نوار ۲۴ ساعت آینده"),
+    CustomizationSetting("چیدمان صفحه اصلی", "showTemperatureChart", "نمودار دمای ۲۴ ساعت", "نمایش روند تغییرات دما"),
+    CustomizationSetting("چیدمان صفحه اصلی", "showPrecipitationChart", "نمودار بارش ۲۴ ساعت", "نمایش مقدار بارش در ساعت‌های آینده"),
+    CustomizationSetting("چیدمان صفحه اصلی", "showSunPath", "مسیر طلوع و غروب", "نمایش جایگاه فعلی خورشید روی مسیر روز")
 )
 
 class MainActivity : ComponentActivity() {
@@ -180,9 +170,21 @@ private fun QandilWeatherApp() {
         NumberDisplay.use24HourClock = saved
         mutableStateOf(saved)
     }
+    var themeMode by remember { mutableStateOf(displayPreferences.getString("theme_mode", "weather") ?: "weather") }
+    var textScale by remember { mutableStateOf(displayPreferences.getFloat("text_scale", 1.0f).coerceIn(0.9f, 1.1f)) }
+    var temperatureUnit by remember { mutableStateOf(displayPreferences.getString("temperature_unit", "c") ?: "c") }
+    var windUnit by remember { mutableStateOf(displayPreferences.getString("wind_unit", "kmh") ?: "kmh") }
+    var precipitationUnit by remember { mutableStateOf(displayPreferences.getString("precipitation_unit", "mm") ?: "mm") }
+    var pressureUnit by remember { mutableStateOf(displayPreferences.getString("pressure_unit", "hpa") ?: "hpa") }
+    var refreshIntervalMinutes by remember {
+        mutableStateOf(displayPreferences.getInt("refresh_interval_minutes", DEFAULT_REFRESH_INTERVAL_MINUTES).coerceIn(5, 30))
+    }
+    var rainAlertThreshold by remember {
+        mutableStateOf(displayPreferences.getInt("rain_alert_threshold", DEFAULT_RAIN_ALERT_THRESHOLD).coerceIn(30, 90))
+    }
     val personalization = remember {
         mutableStateMapOf<String, Boolean>().apply {
-            PERSONALIZATION_SETTINGS.forEach { setting ->
+            LAYOUT_SETTINGS.forEach { setting ->
                 this[setting.key] = displayPreferences.getBoolean(setting.key, true)
             }
         }
@@ -192,8 +194,14 @@ private fun QandilWeatherApp() {
     var notificationsEnabled by remember { mutableStateOf(repository.notificationsEnabled()) }
     var isOnline by remember { mutableStateOf(hasInternet(context)) }
     var clock by remember { mutableStateOf(System.currentTimeMillis()) }
-    var nextRefreshAt by remember { mutableStateOf(System.currentTimeMillis() + REFRESH_INTERVAL_MS) }
-    val palette = weatherPalette(weather?.weatherCode ?: 0, weather?.isDay ?: true)
+    val refreshIntervalMs = refreshIntervalMinutes.toLong() * 60_000L
+    var nextRefreshAt by remember { mutableStateOf(System.currentTimeMillis() + refreshIntervalMs) }
+    val weatherPalette = weatherPalette(weather?.weatherCode ?: 0, weather?.isDay ?: true)
+    val palette = when (themeMode) {
+        "ocean" -> WeatherPalette(Color(0xFF10283E), Color(0xFF1D4563))
+        "violet" -> WeatherPalette(Color(0xFF211C38), Color(0xFF382B56))
+        else -> weatherPalette
+    }
 
     SideEffect {
         NumberDisplay.usePersianDigits = persianDigits
@@ -245,7 +253,7 @@ private fun QandilWeatherApp() {
     }
 
     LaunchedEffect(city.cacheKey, refreshKey) {
-        nextRefreshAt = System.currentTimeMillis() + REFRESH_INTERVAL_MS
+        nextRefreshAt = System.currentTimeMillis() + refreshIntervalMs
         loading = true
         error = null
         isOnline = hasInternet(context)
@@ -256,7 +264,7 @@ private fun QandilWeatherApp() {
             val age = System.currentTimeMillis() - loaded.fetchedAt
             status = when {
                 !hasInternet(context) -> "نمایش اطلاعات ذخیره‌شده · آفلاین"
-                age > REFRESH_INTERVAL_MS -> "نمایش آخرین اطلاعات ذخیره‌شده"
+                age > refreshIntervalMs -> "نمایش آخرین اطلاعات ذخیره‌شده"
                 else -> "آخرین دریافت: " + formatClock(Date(loaded.fetchedAt))
             }
             if (notificationsEnabled) sendRainNotifications(context, loaded)
@@ -266,8 +274,12 @@ private fun QandilWeatherApp() {
         } finally {
             loading = false
             isOnline = hasInternet(context)
-            nextRefreshAt = System.currentTimeMillis() + REFRESH_INTERVAL_MS
+            nextRefreshAt = System.currentTimeMillis() + refreshIntervalMs
         }
+    }
+
+    LaunchedEffect(refreshIntervalMinutes) {
+        nextRefreshAt = System.currentTimeMillis() + refreshIntervalMs
     }
 
     LaunchedEffect(nextRefreshAt) {
@@ -342,9 +354,76 @@ private fun QandilWeatherApp() {
         use24Hour = selected
         displayPreferences.edit().putBoolean("use_24_hour_clock", selected).apply()
     }
+    val onThemeChange: (String) -> Unit = { selected ->
+        themeMode = selected
+        displayPreferences.edit().putString("theme_mode", selected).apply()
+    }
+    val onTextScaleChange: (Float) -> Unit = { selected ->
+        textScale = selected.coerceIn(0.9f, 1.1f)
+        displayPreferences.edit().putFloat("text_scale", textScale).apply()
+    }
+    val onTemperatureUnitChange: (String) -> Unit = { selected ->
+        temperatureUnit = selected
+        displayPreferences.edit().putString("temperature_unit", selected).apply()
+    }
+    val onWindUnitChange: (String) -> Unit = { selected ->
+        windUnit = selected
+        displayPreferences.edit().putString("wind_unit", selected).apply()
+    }
+    val onPrecipitationUnitChange: (String) -> Unit = { selected ->
+        precipitationUnit = selected
+        displayPreferences.edit().putString("precipitation_unit", selected).apply()
+    }
+    val onPressureUnitChange: (String) -> Unit = { selected ->
+        pressureUnit = selected
+        displayPreferences.edit().putString("pressure_unit", selected).apply()
+    }
+    val onRefreshIntervalChange: (Int) -> Unit = { selected ->
+        refreshIntervalMinutes = selected.coerceIn(5, 30)
+        displayPreferences.edit().putInt("refresh_interval_minutes", refreshIntervalMinutes).apply()
+    }
+    val onRainThresholdChange: (Int) -> Unit = { selected ->
+        rainAlertThreshold = selected.coerceIn(30, 90)
+        displayPreferences.edit().putInt("rain_alert_threshold", rainAlertThreshold).apply()
+    }
+    val onResetSettings: () -> Unit = {
+        val editor = displayPreferences.edit()
+        LAYOUT_SETTINGS.forEach { setting ->
+            personalization[setting.key] = true
+            editor.putBoolean(setting.key, true)
+        }
+        editor.putBoolean("persian_digits", true)
+            .putBoolean("use_24_hour_clock", true)
+            .putString("theme_mode", "weather")
+            .putFloat("text_scale", 1.0f)
+            .putString("temperature_unit", "c")
+            .putString("wind_unit", "kmh")
+            .putString("precipitation_unit", "mm")
+            .putString("pressure_unit", "hpa")
+            .putInt("refresh_interval_minutes", DEFAULT_REFRESH_INTERVAL_MINUTES)
+            .putInt("rain_alert_threshold", DEFAULT_RAIN_ALERT_THRESHOLD)
+            .apply()
+        persianDigits = true
+        NumberDisplay.usePersianDigits = true
+        use24Hour = true
+        NumberDisplay.use24HourClock = true
+        themeMode = "weather"
+        textScale = 1.0f
+        temperatureUnit = "c"
+        windUnit = "kmh"
+        precipitationUnit = "mm"
+        pressureUnit = "hpa"
+        refreshIntervalMinutes = DEFAULT_REFRESH_INTERVAL_MINUTES
+        rainAlertThreshold = DEFAULT_RAIN_ALERT_THRESHOLD
+        notificationsEnabled = false
+        repository.setNotificationsEnabled(false)
+        cancelRainMonitoring(context)
+        nextRefreshAt = System.currentTimeMillis() + DEFAULT_REFRESH_INTERVAL_MINUTES * 60_000L
+    }
 
     BackHandler(enabled = settingsVisible) { settingsVisible = false }
 
+    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = textScale)) {
     if (settingsVisible) {
         SettingsScreen(
             onBack = { settingsVisible = false },
@@ -367,8 +446,25 @@ private fun QandilWeatherApp() {
             onPersianDigitsChange = onDigitsChange,
             use24Hour = use24Hour,
             on24HourChange = onClockFormatChange,
+            themeMode = themeMode,
+            onThemeChange = onThemeChange,
+            textScale = textScale,
+            onTextScaleChange = onTextScaleChange,
+            temperatureUnit = temperatureUnit,
+            onTemperatureUnitChange = onTemperatureUnitChange,
+            windUnit = windUnit,
+            onWindUnitChange = onWindUnitChange,
+            precipitationUnit = precipitationUnit,
+            onPrecipitationUnitChange = onPrecipitationUnitChange,
+            pressureUnit = pressureUnit,
+            onPressureUnitChange = onPressureUnitChange,
+            refreshIntervalMinutes = refreshIntervalMinutes,
+            onRefreshIntervalChange = onRefreshIntervalChange,
+            rainAlertThreshold = rainAlertThreshold,
+            onRainThresholdChange = onRainThresholdChange,
             options = personalization,
-            onOptionChange = onOptionChange
+            onOptionChange = onOptionChange,
+            onResetSettings = onResetSettings
         )
     } else {
         val backgroundMiddle = lerp(palette.top, palette.bottom, 0.52f)
@@ -385,62 +481,48 @@ private fun QandilWeatherApp() {
 
                 when {
                     data != null -> {
-                        WeatherHero(
-                            data,
-                            showSubtitle = personalization["showCitySubtitle"] != false,
-                            showDescription = personalization["showWeatherDescription"] != false,
-                            showFeelsLike = personalization["showFeelsLike"] != false,
-                            showDailyRange = personalization["showDailyRange"] != false
-                        )
-                        if (personalization["showRainBanner"] != false &&
-                            nextRainProbability >= RAIN_ALERT_THRESHOLD
-                        ) {
+                        WeatherHero(data, temperatureUnit = temperatureUnit)
+                        if (nextRainProbability >= rainAlertThreshold) {
                             RainBanner(data.city.name, nextRainProbability, nextRainTime?.let { formatTime(it) } ?: "—")
                         }
-                        if (personalization["showNotificationMonitor"] != false && notificationsEnabled) {
-                            NotificationMonitorBar(nextRainProbability, nextRainTime?.let { formatTime(it) }, todayRain)
+                        if (notificationsEnabled) {
+                            NotificationMonitorBar(nextRainProbability, nextRainTime?.let { formatTime(it) }, todayRain, rainAlertThreshold)
                         }
                         if (personalization["showWeeklyForecast"] != false) {
                             WeatherSectionDivider()
-                            WeeklyForecast(data.daily, data.temperature, personalization["showWeeklyGraph"] != false)
+                            WeeklyForecast(data.daily, data.temperature, temperatureUnit = temperatureUnit)
                         }
                         if (personalization["showWeatherStats"] != false) {
                             WeatherSectionDivider()
-                            WeatherStats(data)
+                            WeatherStats(data, windUnit = windUnit, pressureUnit = pressureUnit)
                         }
                         if (personalization["showHourlyForecast"] != false) {
                             WeatherSectionDivider()
-                            HourlyForecast(data.next24Hours(), personalization["showHourlyPrecipitation"] != false)
+                            HourlyForecast(data.next24Hours(), temperatureUnit = temperatureUnit, precipitationUnit = precipitationUnit)
                         }
                         if (personalization["showTemperatureChart"] != false) {
                             WeatherSectionDivider()
-                            TemperatureChart(data.next24Hours())
+                            TemperatureChart(data.next24Hours(), temperatureUnit = temperatureUnit)
                         }
                         if (personalization["showPrecipitationChart"] != false) {
                             WeatherSectionDivider()
-                            PrecipitationChart(data.next24Hours())
+                            PrecipitationChart(data.next24Hours(), precipitationUnit = precipitationUnit)
                         }
                         if (personalization["showSunPath"] != false) {
                             WeatherSectionDivider()
                             SunPathCard(data)
                         }
-                        val showFooter = personalization["showStatusInfo"] != false ||
-                            personalization["showFooterSource"] != false ||
-                            personalization["showFooterBrand"] != false ||
-                            personalization["showFooterVersion"] != false
-                        if (showFooter) {
-                            WeatherSectionDivider()
-                            FooterInfo(
-                                status = status,
-                                online = isOnline,
-                                fetchedAt = data.fetchedAt,
-                                remainingMs = remainingMs,
-                                showStatus = personalization["showStatusInfo"] != false,
-                                showSource = personalization["showFooterSource"] != false,
-                                showBrand = personalization["showFooterBrand"] != false,
-                                showVersion = personalization["showFooterVersion"] != false
-                            )
-                        }
+                        WeatherSectionDivider()
+                        FooterInfo(
+                            status = status,
+                            online = isOnline,
+                            fetchedAt = data.fetchedAt,
+                            remainingMs = remainingMs,
+                            showStatus = true,
+                            showSource = true,
+                            showBrand = true,
+                            showVersion = true
+                        )
                     }
                     loading -> {
                         Box(Modifier.fillMaxWidth().height(260.dp), contentAlignment = Alignment.Center) {
@@ -462,6 +544,7 @@ private fun QandilWeatherApp() {
                 }
             }
         }
+    }
     }
 }
 
@@ -506,147 +589,164 @@ private fun SettingsScreen(
     onPersianDigitsChange: (Boolean) -> Unit,
     use24Hour: Boolean,
     on24HourChange: (Boolean) -> Unit,
+    themeMode: String,
+    onThemeChange: (String) -> Unit,
+    textScale: Float,
+    onTextScaleChange: (Float) -> Unit,
+    temperatureUnit: String,
+    onTemperatureUnitChange: (String) -> Unit,
+    windUnit: String,
+    onWindUnitChange: (String) -> Unit,
+    precipitationUnit: String,
+    onPrecipitationUnitChange: (String) -> Unit,
+    pressureUnit: String,
+    onPressureUnitChange: (String) -> Unit,
+    refreshIntervalMinutes: Int,
+    onRefreshIntervalChange: (Int) -> Unit,
+    rainAlertThreshold: Int,
+    onRainThresholdChange: (Int) -> Unit,
     options: Map<String, Boolean>,
-    onOptionChange: (String, Boolean) -> Unit
+    onOptionChange: (String, Boolean) -> Unit,
+    onResetSettings: () -> Unit
 ) {
-    Box(
-        Modifier.fillMaxSize().background(
-            Brush.verticalGradient(listOf(Color(0xFF101A2B), Color(0xFF1D2D45), Color(0xFF243A55)))
-        )
-    ) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 28.dp)
-        ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TextButton(onClick = onBack) {
-                    Text("‹  بازگشت", color = Color.White, fontSize = 14.sp)
-                }
+    var confirmReset by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxSize().background(
+        Brush.verticalGradient(listOf(Color(0xFF101A2B), Color(0xFF1D2D45), Color(0xFF243A55)))
+    )) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 28.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = onBack) { Text("‹  بازگشت", color = Color.White, fontSize = 14.sp) }
                 Spacer(Modifier.weight(1f))
                 Text("تنظیمات قندیل", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             }
-            Text(
-                "ظاهر و شیوه نمایش برنامه را مطابق سلیقه‌ات تنظیم کن.",
-                color = Color.White.copy(alpha = 0.68f),
-                fontSize = 12.sp,
-                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp)
-            )
+            Text("تنظیمات واقعی نمایش، واحدها و رفتار برنامه",
+                color = Color.White.copy(alpha = 0.68f), fontSize = 12.sp,
+                modifier = Modifier.padding(top = 2.dp, bottom = 4.dp))
 
-            WeatherCard("نمایش اعداد و ساعت") {
-                Text("اعداد برنامه", color = Color.White.copy(alpha = 0.76f), fontSize = 12.sp)
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    NumberStyleChip(
-                        label = "فارسی",
-                        sample = "۱۲۳",
-                        selected = persianDigits,
-                        onClick = { onPersianDigitsChange(true) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    NumberStyleChip(
-                        label = "لاتین",
-                        sample = "123",
-                        selected = !persianDigits,
-                        onClick = { onPersianDigitsChange(false) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-                Text("قالب ساعت", color = Color.White.copy(alpha = 0.76f), fontSize = 12.sp, modifier = Modifier.padding(top = 15.dp))
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    NumberStyleChip(
-                        label = "۲۴ ساعته",
-                        sample = faTime("21:05"),
-                        selected = use24Hour,
-                        onClick = { on24HourChange(true) },
-                        modifier = Modifier.weight(1f)
-                    )
-                    NumberStyleChip(
-                        label = "۱۲ ساعته",
-                        sample = faTime("09:05"),
-                        selected = !use24Hour,
-                        onClick = { on24HourChange(false) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            WeatherCard("ظاهر و نمایش") {
+                SettingsChoiceRow("رنگ‌بندی برنامه", themeMode,
+                    listOf("weather" to "آب‌وهوا", "ocean" to "آبی تیره", "violet" to "بنفش"), onThemeChange)
+                SettingsChoiceRow("اندازه نوشته‌ها",
+                    when { textScale < 0.95f -> "small"; textScale > 1.05f -> "large"; else -> "normal" },
+                    listOf("small" to "کوچک", "normal" to "معمولی", "large" to "بزرگ"),
+                    { selected -> onTextScaleChange(when (selected) { "small" -> 0.9f; "large" -> 1.1f; else -> 1.0f }) })
+                SettingsChoiceRow("نمایش اعداد", if (persianDigits) "fa" else "en",
+                    listOf("fa" to "فارسی ۱۲۳", "en" to "لاتین 123"), { onPersianDigitsChange(it == "fa") })
+                SettingsChoiceRow("قالب ساعت", if (use24Hour) "24" else "12",
+                    listOf("24" to "۲۴ ساعته", "12" to "۱۲ ساعته"), { on24HourChange(it == "24") })
             }
 
-            WeatherCard("ابزارهای شهر و برنامه") {
-                if (options["showCitySearch"] != false) {
-                    Row(
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .padding(start = 11.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("⌕", color = Color.White, fontSize = 23.sp)
-                        Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
-                            if (query.isEmpty()) {
-                                Text("جستجوی شهر", color = Color.White.copy(alpha = .68f), fontSize = 13.sp)
-                            }
-                            BasicTextField(
-                                value = query,
-                                onValueChange = onQueryChange,
-                                singleLine = true,
-                                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-                                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
-                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 40.dp)
-                            )
-                        }
-                        Box(
-                            Modifier.size(8.dp).clip(CircleShape)
-                                .background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444))
+            WeatherCard("واحدهای اندازه‌گیری") {
+                SettingsChoiceRow("دما", temperatureUnit, listOf("c" to "°C", "f" to "°F"), onTemperatureUnitChange)
+                SettingsChoiceRow("سرعت باد", windUnit,
+                    listOf("kmh" to "km/h", "ms" to "m/s", "mph" to "mph"), onWindUnitChange)
+                SettingsChoiceRow("بارش", precipitationUnit,
+                    listOf("mm" to "میلی‌متر", "in" to "اینچ"), onPrecipitationUnitChange)
+                SettingsChoiceRow("فشار هوا", pressureUnit,
+                    listOf("hpa" to "hPa", "mmhg" to "mmHg"), onPressureUnitChange)
+            }
+
+            WeatherCard("تازه‌سازی اطلاعات") {
+                Text("فاصله بررسی خودکار اطلاعات وقتی برنامه باز است",
+                    color = Color.White.copy(alpha = 0.62f), fontSize = 11.sp,
+                    modifier = Modifier.padding(bottom = 6.dp))
+                SettingsChoiceRow("بازه تازه‌سازی", refreshIntervalMinutes.toString(),
+                    listOf("5" to "۵ دقیقه", "10" to "۱۰ دقیقه", "15" to "۱۵ دقیقه", "30" to "۳۰ دقیقه"),
+                    { onRefreshIntervalChange(it.toInt()) })
+                SettingsActionButton("تازه‌سازی همین حالا", "↻", onRefresh, Modifier.fillMaxWidth(), enabled = !loading)
+            }
+
+            WeatherCard("هشدار بارش") {
+                SettingsToggleRow(
+                    setting = CustomizationSetting("هشدار بارش", "rainNotifications", "اعلان بارش", "وقتی احتمال بارش از حد انتخاب‌شده بیشتر شود اعلان دریافت کن"),
+                    enabled = notificationsEnabled,
+                    onChange = { onNotifications() }
+                )
+                SettingsChoiceRow("حداقل احتمال بارش", rainAlertThreshold.toString(),
+                    listOf("30" to "۳۰٪", "40" to "۴۰٪", "50" to "۵۰٪", "60" to "۶۰٪", "70" to "۷۰٪", "80" to "۸۰٪", "90" to "۹۰٪"),
+                    { onRainThresholdChange(it.toInt()) })
+                Text("اعلان‌های پس‌زمینه ممکن است به‌دلیل محدودیت‌های باتری اندروید با کمی تأخیر ارسال شوند.",
+                    color = Color.White.copy(alpha = 0.55f), fontSize = 10.sp)
+            }
+
+            WeatherCard("شهر و موقعیت مکانی") {
+                Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                    .background(Color.White.copy(alpha = 0.10f))
+                    .padding(start = 11.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Text("⌕", color = Color.White, fontSize = 23.sp)
+                    Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                        if (query.isEmpty()) Text("جستجوی شهر", color = Color.White.copy(alpha = .68f), fontSize = 13.sp)
+                        BasicTextField(
+                            value = query, onValueChange = onQueryChange, singleLine = true,
+                            textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                            cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                            modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 42.dp)
                         )
                     }
-                    if (suggestions.isNotEmpty()) {
-                        SearchSuggestions(suggestions, onCitySelected)
-                    }
+                    Box(Modifier.size(8.dp).clip(CircleShape)
+                        .background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444)))
                 }
-                Row(
-                    Modifier.fillMaxWidth().padding(top = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    SettingsActionButton("موقعیت من", "⌖", onLocation, Modifier.weight(1f))
-                    SettingsActionButton(
-                        if (notificationsEnabled) "اعلان روشن" else "اعلان خاموش",
-                        "♧",
-                        onNotifications,
-                        Modifier.weight(1f)
-                    )
-                    SettingsActionButton("تازه‌سازی", "↻", onRefresh, Modifier.weight(1f), enabled = !loading)
-                }
-                Spacer(Modifier.height(8.dp))
-                AppUpdateControl()
+                if (suggestions.isNotEmpty()) SearchSuggestions(suggestions, onCitySelected)
+                SettingsActionButton("استفاده از موقعیت فعلی", "⌖", onLocation, Modifier.fillMaxWidth())
             }
 
-            PERSONALIZATION_SETTINGS.groupBy { it.group }.forEach { (group, settings) ->
-                WeatherCard(group) {
-                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        settings.forEach { setting ->
-                            SettingsToggleRow(
-                                setting = setting,
-                                enabled = options[setting.key] != false,
-                                onChange = { onOptionChange(setting.key, it) }
-                            )
+            WeatherCard("چیدمان صفحه اصلی") {
+                Text("فقط بخش‌های اصلی موردنیازت را فعال نگه دار.",
+                    color = Color.White.copy(alpha = 0.62f), fontSize = 11.sp)
+                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                    LAYOUT_SETTINGS.forEach { setting ->
+                        SettingsToggleRow(setting, options[setting.key] != false) {
+                            onOptionChange(setting.key, it)
                         }
                     }
                 }
             }
-            Text(
-                "تغییرات این صفحه به‌صورت خودکار ذخیره می‌شوند.",
-                color = Color.White.copy(alpha = 0.58f),
-                fontSize = 11.sp,
-                textAlign = TextAlign.Center,
-                modifier = Modifier.fillMaxWidth().padding(top = 12.dp)
-            )
+
+            WeatherCard("برنامه و مدیریت تنظیمات") {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("به‌روزرسانی برنامه", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        Text(appDisplayText("نسخه نصب‌شده: " + BuildConfig.VERSION_NAME),
+                            color = Color.White.copy(alpha = 0.58f), fontSize = 10.sp)
+                    }
+                    AppUpdateControl()
+                }
+                TextButton(onClick = { confirmReset = true }) {
+                    Text("بازگردانی تنظیمات به حالت اولیه", color = Color(0xFFFFC5B8))
+                }
+            }
+            Text("انتخاب‌ها به‌صورت خودکار ذخیره می‌شوند.",
+                color = Color.White.copy(alpha = 0.58f), fontSize = 11.sp, textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
+        }
+    }
+    if (confirmReset) {
+        AlertDialog(
+            onDismissRequest = { confirmReset = false },
+            title = { Text("بازگردانی تنظیمات؟") },
+            text = { Text("واحدها، ظاهر، بازه تازه‌سازی، هشدارها و چیدمان به حالت اولیه برمی‌گردند. شهر فعلی حفظ می‌شود.") },
+            confirmButton = {
+                TextButton(onClick = { onResetSettings(); confirmReset = false }) { Text("بازگردانی") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmReset = false }) { Text("انصراف") }
+            }
+        )
+    }
+}
+
+@Composable
+private fun SettingsChoiceRow(title: String, selected: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
+        Text(title, color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp)
+        Row(Modifier.fillMaxWidth().padding(top = 7.dp).horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+            options.forEach { (value, label) ->
+                NumberStyleChip(label = label, sample = "", selected = value == selected,
+                    onClick = { onSelect(value) }, modifier = Modifier)
+            }
         }
     }
 }
@@ -678,23 +778,14 @@ private fun SettingsToggleRow(
     onChange: (Boolean) -> Unit
 ) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-            .clickable { onChange(!enabled) }
-            .padding(vertical = 10.dp, horizontal = 4.dp),
+        Modifier.fillMaxWidth().padding(vertical = 9.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
             Text(faTime(setting.title), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Text(faTime(setting.description), color = Color.White.copy(alpha = 0.58f), fontSize = 10.sp)
         }
-        Box(
-            Modifier.size(width = 43.dp, height = 25.dp).clip(CircleShape)
-                .background(if (enabled) Color(0xFF65A9DF) else Color.White.copy(alpha = 0.20f))
-                .padding(3.dp),
-            contentAlignment = if (enabled) Alignment.CenterEnd else Alignment.CenterStart
-        ) {
-            Box(Modifier.size(19.dp).clip(CircleShape).background(Color.White))
-        }
+        Switch(checked = enabled, onCheckedChange = onChange)
     }
 }
 
@@ -789,8 +880,8 @@ private fun RainBanner(cityName: String, probability: Int, peakTime: String) {
 }
 
 @Composable
-private fun NotificationMonitorBar(probability: Int, time: String?, todayProbability: Int) {
-    val alert = probability >= RAIN_ALERT_THRESHOLD || todayProbability >= TODAY_RAIN_THRESHOLD
+private fun NotificationMonitorBar(probability: Int, time: String?, todayProbability: Int, alertThreshold: Int) {
+    val alert = probability >= alertThreshold || todayProbability >= alertThreshold
     Row(
         Modifier.fillMaxWidth().padding(top = 10.dp).clip(RoundedCornerShape(12.dp))
             .background(if (alert) Color(0x44FF9F5A) else Color(0x332CDA89))
@@ -800,8 +891,8 @@ private fun NotificationMonitorBar(probability: Int, time: String?, todayProbabi
         Text("🔔", fontSize = 15.sp)
         Spacer(Modifier.width(9.dp))
         val line = when {
-            probability >= RAIN_ALERT_THRESHOLD -> "بارش پیش‌بینی‌شده · احتمال " + fa(probability) + "٪ تا ساعت " + (time ?: "—")
-            todayProbability >= TODAY_RAIN_THRESHOLD -> "امروز بارانی است · احتمال " + fa(todayProbability) + "٪"
+            probability >= alertThreshold -> "بارش پیش‌بینی‌شده · احتمال " + fa(probability) + "٪ تا ساعت " + (time ?: "—")
+            todayProbability >= alertThreshold -> "امروز بارانی است · احتمال " + fa(todayProbability) + "٪"
             else -> "در حال پایش · بیشینه احتمال بارش " + fa(RAIN_WINDOW_HOURS) + " ساعت آینده: " + fa(probability) + "٪"
         }
         Text(line, color = Color.White, fontSize = 12.sp)
@@ -811,6 +902,7 @@ private fun NotificationMonitorBar(probability: Int, time: String?, todayProbabi
 @Composable
 private fun WeatherHero(
     data: WeatherSnapshot,
+    temperatureUnit: String = "c",
     showSubtitle: Boolean = true,
     showDescription: Boolean = true,
     showFeelsLike: Boolean = true,
@@ -857,7 +949,7 @@ private fun WeatherHero(
             modifier = Modifier.padding(top = 9.dp, bottom = 2.dp)
         )
         Text(
-            fa(data.temperature.roundToInt()) + "°",
+            formatTemperature(data.temperature, temperatureUnit),
             color = Color.White,
             fontSize = 88.sp,
             lineHeight = 92.sp,
@@ -874,7 +966,7 @@ private fun WeatherHero(
         }
         if (showFeelsLike) {
             Text(
-                "حس واقعی " + fa(data.feelsLike.roundToInt()) + "°",
+                "حس واقعی " + formatTemperature(data.feelsLike, temperatureUnit),
                 color = Color.White.copy(alpha = 0.70f),
                 fontSize = 12.sp,
                 modifier = Modifier.padding(top = 5.dp)
@@ -887,8 +979,8 @@ private fun WeatherHero(
                 horizontalArrangement = Arrangement.spacedBy(22.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("بیشینه  " + fa(high) + "°", color = Color(0xFFFFD18B), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Text("کمینه  " + fa(low) + "°", color = Color(0xFFB9E4FF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("بیشینه  " + formatTemperature(high.toDouble(), temperatureUnit), color = Color(0xFFFFD18B), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Text("کمینه  " + formatTemperature(low.toDouble(), temperatureUnit), color = Color(0xFFB9E4FF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
             }
         }
     }
@@ -911,7 +1003,7 @@ private fun WeatherCard(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun TemperatureChart(hours: List<HourForecast>) {
+private fun TemperatureChart(hours: List<HourForecast>, temperatureUnit: String = "c") {
     WeatherCard("🌡️ روند دمای ۲۴ ساعت") {
         if (hours.size < 2) {
             Text("پیش‌بینی دمایی در دسترس نیست", color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
@@ -938,7 +1030,7 @@ private fun TemperatureChart(hours: List<HourForecast>) {
                                 modifier = Modifier.padding(start = 7.dp))
                         }
                         Text(
-                            fa(value.roundToInt()) + "°",
+                            formatTemperature(value, temperatureUnit),
                             color = Color.White,
                             fontSize = 19.sp,
                             fontWeight = FontWeight.SemiBold
@@ -1040,7 +1132,7 @@ private fun TemperatureChart(hours: List<HourForecast>) {
 }
 
 @Composable
-private fun PrecipitationChart(hours: List<HourForecast>) {
+private fun PrecipitationChart(hours: List<HourForecast>, precipitationUnit: String = "mm") {
     WeatherCard("🌧️ بارش در ۲۴ ساعت آینده") {
         if (hours.isEmpty()) {
             Text("اطلاعات مقدار بارش در دسترس نیست", color = Color.White)
@@ -1068,8 +1160,8 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                 ) {
                     Text(faTime("مجموع ۲۴ ساعت"), color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(formatMillimeters(totalRain), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(" mm", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+                        Text(formatPrecipitationValue(totalRain, precipitationUnit), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(if (precipitationUnit == "in") " in" else " mm", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
                     }
                     Text("بارش تجمعی", color = Color.White.copy(alpha = .64f), fontSize = 10.sp)
                 }
@@ -1078,8 +1170,8 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                 ) {
                     Text("بیشترین در یک ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(formatMillimeters(peakAmount), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(" mm", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+                        Text(formatPrecipitationValue(peakAmount, precipitationUnit), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                        Text(if (precipitationUnit == "in") " in" else " mm", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
                     }
                     Text(
                         if (peakAmount >= 0.1 && peakHour != null) "ساعت " + formatTime(peakHour.time) else "بدون بارش",
@@ -1090,7 +1182,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
             }
 
             Spacer(Modifier.height(10.dp))
-            Text("مقدار بارش در هر ساعت · میلی‌متر", color = Color.White.copy(alpha = .72f), fontSize = 11.sp)
+            Text(if (precipitationUnit == "in") "مقدار بارش در هر ساعت · اینچ" else "مقدار بارش در هر ساعت · میلی‌متر", color = Color.White.copy(alpha = .72f), fontSize = 11.sp)
             Spacer(Modifier.height(7.dp))
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1105,12 +1197,12 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            formatMillimeters(amount),
+                            formatPrecipitationValue(amount, precipitationUnit),
                             color = if (amount >= 0.1) Color(0xFFCCF1FF) else Color.White.copy(alpha = .65f),
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Text("mm", color = Color.White.copy(alpha = .55f), fontSize = 9.sp)
+                        Text(if (precipitationUnit == "in") "in" else "mm", color = Color.White.copy(alpha = .55f), fontSize = 9.sp)
                         Spacer(Modifier.height(6.dp))
                         Box(
                             Modifier.width(31.dp).height(56.dp)
@@ -1145,7 +1237,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
 }
 
 @Composable
-private fun HourlyForecast(hours: List<HourForecast>, showPrecipitation: Boolean = true) {
+private fun HourlyForecast(hours: List<HourForecast>, temperatureUnit: String = "c", precipitationUnit: String = "mm") {
     WeatherCard("🕐 پیش‌بینی ساعتی") {
         Row(
             Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
@@ -1163,14 +1255,14 @@ private fun HourlyForecast(hours: List<HourForecast>, showPrecipitation: Boolean
                     )
                     Text(weatherIcon(hour.weatherCode), fontSize = 23.sp, modifier = Modifier.padding(vertical = 5.dp))
                     Text(
-                        fa(hour.temperature.roundToInt()) + "°",
+                        formatTemperature(hour.temperature, temperatureUnit),
                         color = Color.White,
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (showPrecipitation) {
+                    if (true) {
                         Text(
-                            formatMillimeters(hour.precipitationMm) + " mm",
+                            formatPrecipitation(hour.precipitationMm, precipitationUnit),
                             color = Color(0xFFD2EDFF),
                             fontSize = 9.sp,
                             fontWeight = FontWeight.Medium
@@ -1183,7 +1275,7 @@ private fun HourlyForecast(hours: List<HourForecast>, showPrecipitation: Boolean
 }
 
 @Composable
-private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, showGraph: Boolean = true) {
+private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, temperatureUnit: String = "c", showGraph: Boolean = true) {
     WeatherCard("پیش‌بینی روزهای آینده") {
         if (days.isEmpty()) {
             Text("پیش‌بینی روزانه در دسترس نیست", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
@@ -1211,13 +1303,13 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, showGra
                                 modifier = Modifier.padding(vertical = 5.dp)
                             )
                             Text(
-                                fa(day.maxTemperature.roundToInt()) + "°",
+                                formatTemperature(day.maxTemperature, temperatureUnit),
                                 color = Color(0xFFFFD18B),
                                 fontSize = 13.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                             Text(
-                                fa(day.minTemperature.roundToInt()) + "°",
+                                formatTemperature(day.minTemperature, temperatureUnit),
                                 color = Color(0xFFB9E4FF),
                                 fontSize = 11.sp
                             )
@@ -1350,7 +1442,7 @@ private fun SunPathCard(data: WeatherSnapshot) {
 }
 
 @Composable
-private fun WeatherStats(data: WeatherSnapshot) {
+private fun WeatherStats(data: WeatherSnapshot, windUnit: String = "kmh", pressureUnit: String = "hpa") {
     val uv = data.daily.firstOrNull()?.uvIndex ?: 0.0
     val uvLabel = when {
         uv < 3 -> "کم"
@@ -1392,14 +1484,14 @@ private fun WeatherStats(data: WeatherSnapshot) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WeatherMetric("💧", "رطوبت", fa(data.humidity) + "٪", humidityNote, Modifier.weight(1f))
-                WeatherMetric("💨", "سرعت باد", fa(data.windSpeed.roundToInt()) + " km/h", windNote, Modifier.weight(1f))
+                WeatherMetric("💨", "سرعت باد", formatWindSpeed(data.windSpeed, windUnit), windNote, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WeatherMetric("☀️", "شاخص UV", fa(uv.roundToInt()), uvLabel, Modifier.weight(1f))
                 WeatherMetric("🌬️", "کیفیت هوا", aqi?.let { fa(it) } ?: "—", aqiLabel, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WeatherMetric("📊", "فشار هوا", fa(data.pressure.roundToInt()) + " hPa", pressureNote, Modifier.weight(1f))
+                WeatherMetric("📊", "فشار هوا", formatPressure(data.pressure, pressureUnit), pressureNote, Modifier.weight(1f))
                 Spacer(Modifier.weight(1f))
             }
         }
@@ -1547,11 +1639,48 @@ private fun formatClock(date: Date): String {
     return faTime(SimpleDateFormat(pattern, Locale.US).format(date))
 }
 
-private fun formatMillimeters(value: Double): String {
-    val safeValue = if (value.isFinite()) value.coerceAtLeast(0.0) else 0.0
-    val formatted = String.format(Locale.US, "%.1f", safeValue).removeSuffix(".0")
+internal fun temperatureInUnit(celsius: Double, unit: String): Double =
+    if (unit == "f") celsius * 9.0 / 5.0 + 32.0 else celsius
+
+internal fun windSpeedInUnit(kmh: Double, unit: String): Double = when (unit) {
+    "ms" -> kmh / 3.6
+    "mph" -> kmh * 0.621371
+    else -> kmh
+}
+
+internal fun precipitationInUnit(millimeters: Double, unit: String): Double =
+    if (unit == "in") millimeters / 25.4 else millimeters
+
+internal fun pressureInUnit(hpa: Double, unit: String): Double =
+    if (unit == "mmhg") hpa * 0.750061683 else hpa
+
+private fun formattedDecimal(value: Double, decimals: Int = 1): String {
+    val safeValue = if (value.isFinite()) value else 0.0
+    val raw = String.format(Locale.US, "%." + decimals + "f", safeValue)
+    val formatted = if (decimals == 0) raw else raw.trimEnd('0').trimEnd('.')
     val decimalMark = if (NumberDisplay.usePersianDigits) '٫' else '.'
     return faTime(formatted.replace('.', decimalMark))
+}
+
+private fun formatTemperature(celsius: Double, unit: String): String =
+    formattedDecimal(temperatureInUnit(celsius, unit), 0) + if (unit == "f") "°F" else "°C"
+
+private fun formatWindSpeed(kmh: Double, unit: String): String {
+    val converted = windSpeedInUnit(kmh, unit)
+    val suffix = when (unit) { "ms" -> " m/s"; "mph" -> " mph"; else -> " km/h" }
+    return formattedDecimal(converted, if (unit == "kmh") 0 else 1) + suffix
+}
+
+private fun formatPrecipitationValue(millimeters: Double, unit: String): String =
+    formattedDecimal(precipitationInUnit(millimeters, unit), 2)
+
+private fun formatPrecipitation(millimeters: Double, unit: String): String =
+    formatPrecipitationValue(millimeters, unit) + if (unit == "in") " in" else " mm"
+
+private fun formatPressure(hpa: Double, unit: String): String {
+    val converted = pressureInUnit(hpa, unit)
+    val suffix = if (unit == "mmhg") " mmHg" else " hPa"
+    return formattedDecimal(converted, 0) + suffix
 }
 
 private fun temperatureColor(value: Double): Color = when {
@@ -1629,7 +1758,8 @@ internal fun sendRainNotifications(context: Context, weather: WeatherSnapshot) {
     val dailyProbability = weather.daily.firstOrNull()?.rainProbability ?: 0
     val peakTime = next.second.orEmpty()
     val cityKey = weather.city.cacheKey
-    if (next.first >= RAIN_ALERT_THRESHOLD && peakTime.isNotBlank()) {
+    val alertThreshold = preferences.getInt("rain_alert_threshold", DEFAULT_RAIN_ALERT_THRESHOLD).coerceIn(30, 90)
+    if (next.first >= alertThreshold && peakTime.isNotBlank()) {
         val key = "rain_alert_" + cityKey + "_" + peakTime
         if (!preferences.getBoolean(key, false)) {
             postRainNotification(context, 3501, "بارش در " + weather.city.name,
@@ -1638,7 +1768,7 @@ internal fun sendRainNotifications(context: Context, weather: WeatherSnapshot) {
         }
     }
     val dayKey = "rain_day_" + cityKey + "_" + weather.daily.firstOrNull()?.date.orEmpty()
-    if (dailyProbability >= TODAY_RAIN_THRESHOLD && !preferences.getBoolean(dayKey, false)) {
+    if (dailyProbability >= alertThreshold && !preferences.getBoolean(dayKey, false)) {
         postRainNotification(context, 3502, "امروز در " + weather.city.name + " بارانی است",
             "احتمال بارش امروز تا " + fa(dailyProbability) + "٪ پیش‌بینی شده است. چتر را فراموش نکنید!")
         preferences.edit().putBoolean(dayKey, true).apply()
