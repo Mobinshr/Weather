@@ -409,7 +409,13 @@ private fun QandilWeatherApp() {
         val safeLanguage = selected.takeIf { it in setOf("fa", "ckb", "en", "ar") } ?: "fa"
         languageCode = safeLanguage
         AppLanguage.currentLanguage = safeLanguage
-        displayPreferences.edit().putString("app_language", safeLanguage).apply()
+        val useNativeDigits = safeLanguage != "en"
+        persianDigits = useNativeDigits
+        NumberDisplay.usePersianDigits = useNativeDigits
+        displayPreferences.edit()
+            .putString("app_language", safeLanguage)
+            .putBoolean("persian_digits", useNativeDigits)
+            .apply()
     }
     val onThemeChange: (String) -> Unit = { selected ->
         themeMode = selected
@@ -1236,7 +1242,7 @@ private fun WeatherHero(
         ) {
             Icon(
                 Icons.Default.LocationOn,
-                contentDescription = "موقعیت",
+                contentDescription = AppLanguage.text("موقعیت"),
                 tint = Color.White.copy(alpha = 0.92f),
                 modifier = Modifier.size(19.dp)
             )
@@ -1979,12 +1985,9 @@ private fun faTime(value: String): String {
         }
     }
     if (!NumberDisplay.usePersianDigits) return latin.joinToString("")
+    val nativeDigits = if (AppLanguage.currentLanguage == "ar") "٠١٢٣٤٥٦٧٨٩" else "۰۱۲۳۴۵۶۷۸۹"
     return latin.map { char ->
-        when (char) {
-            '0' -> '۰'; '1' -> '۱'; '2' -> '۲'; '3' -> '۳'; '4' -> '۴'
-            '5' -> '۵'; '6' -> '۶'; '7' -> '۷'; '8' -> '۸'; '9' -> '۹'
-            else -> char
-        }
+        if (char in '0'..'9') nativeDigits[char - '0'] else char
     }.joinToString("")
 }
 
