@@ -321,8 +321,8 @@ private fun QandilWeatherApp() {
             locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
         }
     }
-    val onNotifications = {
-        if (notificationsEnabled) {
+    val onNotifications: (Boolean) -> Unit = { enable ->
+        if (!enable) {
             notificationsEnabled = false
             repository.setNotificationsEnabled(false)
             cancelRainMonitoring(context)
@@ -583,7 +583,7 @@ private fun SettingsScreen(
     notificationsEnabled: Boolean,
     loading: Boolean,
     onLocation: () -> Unit,
-    onNotifications: () -> Unit,
+    onNotifications: (Boolean) -> Unit,
     onRefresh: () -> Unit,
     persianDigits: Boolean,
     onPersianDigitsChange: (Boolean) -> Unit,
@@ -661,7 +661,7 @@ private fun SettingsScreen(
                 SettingsToggleRow(
                     setting = CustomizationSetting("هشدار بارش", "rainNotifications", "اعلان بارش", "وقتی احتمال بارش از حد انتخاب‌شده بیشتر شود اعلان دریافت کن"),
                     enabled = notificationsEnabled,
-                    onChange = { onNotifications() }
+                    onChange = onNotifications
                 )
                 SettingsChoiceRow("حداقل احتمال بارش", rainAlertThreshold.toString(),
                     listOf("30" to "۳۰٪", "40" to "۴۰٪", "50" to "۵۰٪", "60" to "۶۰٪", "70" to "۷۰٪", "80" to "۸۰٪", "90" to "۹۰٪"),
@@ -1260,14 +1260,12 @@ private fun HourlyForecast(hours: List<HourForecast>, temperatureUnit: String = 
                         fontSize = 14.sp,
                         fontWeight = FontWeight.SemiBold
                     )
-                    if (true) {
-                        Text(
-                            formatPrecipitation(hour.precipitationMm, precipitationUnit),
-                            color = Color(0xFFD2EDFF),
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
+                    Text(
+                        formatPrecipitation(hour.precipitationMm, precipitationUnit),
+                        color = Color(0xFFD2EDFF),
+                        fontSize = 9.sp,
+                        fontWeight = FontWeight.Medium
+                    )
                 }
             }
         }
@@ -1672,7 +1670,7 @@ private fun formatWindSpeed(kmh: Double, unit: String): String {
 }
 
 private fun formatPrecipitationValue(millimeters: Double, unit: String): String =
-    formattedDecimal(precipitationInUnit(millimeters, unit), 2)
+    formattedDecimal(precipitationInUnit(millimeters, unit), if (unit == "in") 3 else 2)
 
 private fun formatPrecipitation(millimeters: Double, unit: String): String =
     formatPrecipitationValue(millimeters, unit) + if (unit == "in") " in" else " mm"
