@@ -383,18 +383,6 @@ private fun QandilWeatherApp() {
             ) {
                 MenuLauncher(onClick = { settingsVisible = true })
 
-                if (data != null && personalization["showHourlyForecast"] != false) {
-                    HourlyForecast(data.next24Hours(), personalization["showHourlyPrecipitation"] != false)
-                }
-                if (data != null && personalization["showRainBanner"] != false &&
-                    nextRainProbability >= RAIN_ALERT_THRESHOLD
-                ) {
-                    RainBanner(data.city.name, nextRainProbability, nextRainTime?.let { formatTime(it) } ?: "—")
-                }
-                if (data != null && personalization["showNotificationMonitor"] != false && notificationsEnabled) {
-                    NotificationMonitorBar(nextRainProbability, nextRainTime?.let { formatTime(it) }, todayRain)
-                }
-
                 when {
                     data != null -> {
                         WeatherHero(
@@ -404,10 +392,21 @@ private fun QandilWeatherApp() {
                             showFeelsLike = personalization["showFeelsLike"] != false,
                             showDailyRange = personalization["showDailyRange"] != false
                         )
+                        if (personalization["showRainBanner"] != false &&
+                            nextRainProbability >= RAIN_ALERT_THRESHOLD
+                        ) {
+                            RainBanner(data.city.name, nextRainProbability, nextRainTime?.let { formatTime(it) } ?: "—")
+                        }
+                        if (personalization["showNotificationMonitor"] != false && notificationsEnabled) {
+                            NotificationMonitorBar(nextRainProbability, nextRainTime?.let { formatTime(it) }, todayRain)
+                        }
                         if (personalization["showWeeklyForecast"] != false) {
                             WeeklyForecast(data.daily, data.temperature, personalization["showWeeklyGraph"] != false)
                         }
                         if (personalization["showWeatherStats"] != false) WeatherStats(data)
+                        if (personalization["showHourlyForecast"] != false) {
+                            HourlyForecast(data.next24Hours(), personalization["showHourlyPrecipitation"] != false)
+                        }
                         if (personalization["showTemperatureChart"] != false) TemperatureChart(data.next24Hours())
                         if (personalization["showPrecipitationChart"] != false) PrecipitationChart(data.next24Hours())
                         FooterInfo(
@@ -839,10 +838,7 @@ private fun WeatherHero(
                 color = Color.White,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(top = 2.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.105f))
-                    .padding(horizontal = 15.dp, vertical = 6.dp)
+                modifier = Modifier.padding(top = 3.dp)
             )
         }
         if (showFeelsLike) {
@@ -856,12 +852,8 @@ private fun WeatherHero(
 
         if (showDailyRange && high != null && low != null) {
             Row(
-                Modifier.padding(top = 12.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color.White.copy(alpha = 0.085f))
-                    .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(50))
-                    .padding(horizontal = 17.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(18.dp),
+                Modifier.padding(top = 13.dp),
+                horizontalArrangement = Arrangement.spacedBy(22.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text("بیشینه  " + fa(high) + "°", color = Color(0xFFFFD18B), fontSize = 12.sp, fontWeight = FontWeight.Medium)
@@ -873,34 +865,23 @@ private fun WeatherHero(
 
 @Composable
 private fun WeatherCard(title: String, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(24.dp)
     Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp).clip(shape)
-            .background(
-                Brush.linearGradient(
-                    listOf(
-                        Color.White.copy(alpha = 0.135f),
-                        Color(0xFFB8D5F5).copy(alpha = 0.075f)
-                    )
-                )
-            )
-            .border(1.dp, Color.White.copy(alpha = 0.13f), shape)
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
+        Modifier.fillMaxWidth().padding(top = 18.dp)
     ) {
         Text(
             faTime(title),
             color = Color.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold
         )
-        Spacer(Modifier.height(13.dp))
+        Spacer(Modifier.height(10.dp))
         content()
     }
 }
 
 @Composable
 private fun TemperatureChart(hours: List<HourForecast>) {
-    WeatherCard("🌡️ دمای ۲۴ ساعت آینده") {
+    WeatherCard("🌡️ روند دمای ۲۴ ساعت") {
         if (hours.size < 2) {
             Text("پیش‌بینی دمایی در دسترس نیست", color = Color.White.copy(alpha = .85f), fontSize = 13.sp)
         } else {
@@ -916,25 +897,21 @@ private fun TemperatureChart(hours: List<HourForecast>) {
                     Triple("کمترین دما", minHour.temperature, Color(0xFF8ED8FF)),
                     Triple("بیشترین دما", maxHour.temperature, Color(0xFFFFCF78))
                 ).forEach { (label, value, accent) ->
-                    Row(
-                        Modifier.weight(1f)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color.White.copy(alpha = .10f))
-                            .padding(horizontal = 11.dp, vertical = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        Modifier.weight(1f).padding(vertical = 3.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Box(
-                            Modifier.size(7.dp).clip(CircleShape).background(accent)
-                        )
-                        Column(Modifier.padding(start = 8.dp)) {
-                            Text(label, color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
-                            Text(
-                                fa(value.roundToInt()) + "°",
-                                color = Color.White,
-                                fontSize = 19.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(accent))
+                            Text(label, color = Color.White.copy(alpha = .72f), fontSize = 10.sp,
+                                modifier = Modifier.padding(start = 7.dp))
                         }
+                        Text(
+                            fa(value.roundToInt()) + "°",
+                            color = Color.White,
+                            fontSize = 19.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
                     }
                 }
             }
@@ -1033,7 +1010,7 @@ private fun TemperatureChart(hours: List<HourForecast>) {
 
 @Composable
 private fun PrecipitationChart(hours: List<HourForecast>) {
-    WeatherCard("🌧️ مقدار بارش در ۲۴ ساعت آینده") {
+    WeatherCard("🌧️ بارش در ۲۴ ساعت آینده") {
         if (hours.isEmpty()) {
             Text("اطلاعات مقدار بارش در دسترس نیست", color = Color.White)
         } else {
@@ -1056,9 +1033,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                 horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
-                        .background(Color.White.copy(alpha = .11f))
-                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                    Modifier.weight(1f).padding(vertical = 4.dp)
                 ) {
                     Text(faTime("مجموع ۲۴ ساعت"), color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -1068,9 +1043,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                     Text("بارش تجمعی", color = Color.White.copy(alpha = .64f), fontSize = 10.sp)
                 }
                 Column(
-                    Modifier.weight(1f).clip(RoundedCornerShape(15.dp))
-                        .background(Color(0x263FC5F4))
-                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                    Modifier.weight(1f).padding(vertical = 4.dp)
                 ) {
                     Text("بیشترین در یک ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
@@ -1097,10 +1070,7 @@ private fun PrecipitationChart(hours: List<HourForecast>) {
                     val barFraction = if (amount <= 0.0) 0f
                         else (0.10 + 0.90 * (amount / maxAmount)).toFloat().coerceIn(0.10f, 1f)
                     Column(
-                        Modifier.width(61.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(if (index == peakIndex && peakAmount >= 0.1) Color(0x3346C7F5) else Color.White.copy(alpha = .075f))
-                            .padding(horizontal = 6.dp, vertical = 9.dp),
+                        Modifier.width(61.dp).padding(horizontal = 5.dp, vertical = 8.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
@@ -1152,9 +1122,7 @@ private fun HourlyForecast(hours: List<HourForecast>, showPrecipitation: Boolean
         ) {
             hours.forEachIndexed { index, hour ->
                 Column(
-                    Modifier.width(62.dp).clip(RoundedCornerShape(15.dp))
-                        .background(Color.White.copy(alpha = 0.085f))
-                        .padding(horizontal = 6.dp, vertical = 9.dp),
+                    Modifier.width(62.dp).padding(horizontal = 6.dp, vertical = 8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -1392,16 +1360,16 @@ private fun WeatherStats(data: WeatherSnapshot) {
     WeatherCard("اطلاعات مفید") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WeatherMetric("🌡️", "حس واقعی", fa(data.feelsLike.roundToInt()) + "°", feelNote, Modifier.weight(1f))
                 WeatherMetric("💧", "رطوبت", fa(data.humidity) + "٪", humidityNote, Modifier.weight(1f))
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WeatherMetric("💨", "سرعت باد", fa(data.windSpeed.roundToInt()) + " km/h", windNote, Modifier.weight(1f))
-                WeatherMetric("☀️", "شاخص UV", fa(uv.roundToInt()), uvLabel, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WeatherMetric("☀️", "شاخص UV", fa(uv.roundToInt()), uvLabel, Modifier.weight(1f))
                 WeatherMetric("🌬️", "کیفیت هوا", aqi?.let { fa(it) } ?: "—", aqiLabel, Modifier.weight(1f))
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 WeatherMetric("📊", "فشار هوا", fa(data.pressure.roundToInt()) + " hPa", pressureNote, Modifier.weight(1f))
+                Spacer(Modifier.weight(1f))
             }
         }
     }
@@ -1409,12 +1377,8 @@ private fun WeatherStats(data: WeatherSnapshot) {
 
 @Composable
 private fun WeatherMetric(icon: String, label: String, value: String, note: String, modifier: Modifier = Modifier) {
-    val tileShape = RoundedCornerShape(19.dp)
     Column(
-        modifier.height(112.dp).clip(tileShape)
-            .background(Color.White.copy(alpha = 0.085f))
-            .border(1.dp, Color.White.copy(alpha = 0.085f), tileShape)
-            .padding(horizontal = 11.dp, vertical = 10.dp),
+        modifier.padding(horizontal = 5.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
