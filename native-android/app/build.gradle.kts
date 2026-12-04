@@ -12,8 +12,8 @@ android {
         applicationId = "com.example.weather"
         minSdk = 26
         targetSdk = 34
-        versionCode = 70
-        versionName = "3.7.10"
+        versionCode = 71
+        versionName = "3.8.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

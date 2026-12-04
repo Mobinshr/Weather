@@ -1,6 +1,7 @@
 package com.example.weather
 
 import android.content.Context
+import org.json.JSONArray
 import org.json.JSONObject
 
 class WeatherRepository(context: Context) {
@@ -23,15 +24,58 @@ class WeatherRepository(context: Context) {
     fun saveCity(city: CityPlace) {
         preferences.edit().putString(
             "last_city",
-            JSONObject()
-                .put("name", city.name)
-                .put("region", city.region)
-                .put("country", city.country)
-                .put("latitude", city.latitude)
-                .put("longitude", city.longitude)
-                .toString()
+            cityJson(city).toString()
         ).apply()
     }
+
+    fun loadManagedCities(): List<CityPlace> {
+        val stored = preferences.getString(MANAGED_CITIES_KEY, null)
+        if (stored.isNullOrBlank()) {
+            val initial = listOf(loadSavedCity())
+            saveManagedCities(initial)
+            return initial
+        }
+        val parsed = runCatching {
+            val array = JSONArray(stored)
+            buildList<CityPlace> {
+                for (index in 0 until array.length()) {
+                    val item = array.optJSONObject(index) ?: continue
+                    val city = runCatching { cityFromJson(item) }.getOrNull() ?: continue
+                    if (none { it.cacheKey == city.cacheKey }) add(city)
+                }
+            }
+        }.getOrDefault(emptyList()).toMutableList()
+
+        val activeCity = loadSavedCity()
+        val activeCityMissing = parsed.none { it.cacheKey == activeCity.cacheKey }
+        if (activeCityMissing) parsed.add(0, activeCity)
+        if (parsed.isEmpty()) parsed.add(activeCity)
+        val result = parsed.take(MAX_MANAGED_CITIES)
+        if (activeCityMissing || result != parsed) saveManagedCities(result)
+        return result
+    }
+
+    fun saveManagedCities(cities: List<CityPlace>) {
+        val distinct = cities.distinctBy { it.cacheKey }.take(MAX_MANAGED_CITIES)
+        val array = JSONArray()
+        distinct.forEach { array.put(cityJson(it)) }
+        preferences.edit().putString(MANAGED_CITIES_KEY, array.toString()).apply()
+    }
+
+    private fun cityJson(city: CityPlace): JSONObject = JSONObject()
+        .put("name", city.name)
+        .put("region", city.region)
+        .put("country", city.country)
+        .put("latitude", city.latitude)
+        .put("longitude", city.longitude)
+
+    private fun cityFromJson(json: JSONObject): CityPlace = CityPlace(
+        json.optString("name", "پیرانشهر"),
+        json.optString("region"),
+        json.optString("country"),
+        json.optDouble("latitude", 36.6959),
+        json.optDouble("longitude", 45.1413)
+    )
 
     fun notificationsEnabled(): Boolean = preferences.getBoolean("rain_notifications", false)
 
@@ -80,6 +124,8 @@ class WeatherRepository(context: Context) {
     private fun cachePreferenceKey(city: CityPlace) = "weather_v2_${city.cacheKey}"
 
     companion object {
+        private const val MANAGED_CITIES_KEY = "managed_cities_v1"
+        private const val MAX_MANAGED_CITIES = 12
         private const val CACHE_KEYS = "cache_keys_v2"
         private const val MAX_CACHED_CITIES = 12
         private const val MAX_AGE_MS = 24L * 60L * 60L * 1000L
