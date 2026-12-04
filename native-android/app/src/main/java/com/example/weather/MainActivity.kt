@@ -2106,7 +2106,11 @@ internal fun sendRainNotifications(context: Context, weather: WeatherSnapshot) {
     val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
     if (Build.VERSION.SDK_INT >= 26) {
         manager.createNotificationChannel(
-            android.app.NotificationChannel("qandil_rain", "هشدار بارش قندیل", android.app.NotificationManager.IMPORTANCE_HIGH)
+            android.app.NotificationChannel(
+                "qandil_rain",
+                AppLanguage.text("هشدار بارش قندیل", context.getSharedPreferences("qandil_native", Context.MODE_PRIVATE).getString("app_language", "fa") ?: "fa"),
+                android.app.NotificationManager.IMPORTANCE_HIGH
+            )
         )
     }
     val preferences = context.getSharedPreferences("qandil_native", Context.MODE_PRIVATE)
