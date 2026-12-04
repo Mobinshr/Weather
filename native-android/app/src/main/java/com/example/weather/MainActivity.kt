@@ -634,15 +634,19 @@ private fun SettingsScreen(
 
             WeatherCard("ظاهر و نمایش") {
                 SettingsChoiceRow("رنگ‌بندی برنامه", themeMode,
-                    listOf("weather" to "آب‌وهوا", "ocean" to "آبی تیره", "violet" to "بنفش"), onThemeChange)
+                    listOf("weather" to "آب‌وهوا", "ocean" to "آبی تیره", "violet" to "بنفش"),
+                    onThemeChange, expanded = true)
                 SettingsChoiceRow("اندازه نوشته‌ها",
                     when { textScale < 0.95f -> "small"; textScale > 1.05f -> "large"; else -> "normal" },
                     listOf("small" to "کوچک", "normal" to "معمولی", "large" to "بزرگ"),
-                    { selected -> onTextScaleChange(when (selected) { "small" -> 0.9f; "large" -> 1.1f; else -> 1.0f }) })
+                    { selected -> onTextScaleChange(when (selected) { "small" -> 0.9f; "large" -> 1.1f; else -> 1.0f }) },
+                    expanded = true)
                 SettingsChoiceRow("نمایش اعداد", if (persianDigits) "fa" else "en",
-                    listOf("fa" to "فارسی ۱۲۳", "en" to "لاتین 123"), { onPersianDigitsChange(it == "fa") })
+                    listOf("fa" to "فارسی ۱۲۳", "en" to "لاتین 123"),
+                    { onPersianDigitsChange(it == "fa") }, expanded = true)
                 SettingsChoiceRow("قالب ساعت", if (use24Hour) "24" else "12",
-                    listOf("24" to "۲۴ ساعته", "12" to "۱۲ ساعته"), { on24HourChange(it == "24") })
+                    listOf("24" to "۲۴ ساعته", "12" to "۱۲ ساعته"),
+                    { on24HourChange(it == "24") }, expanded = true)
             }
 
             WeatherCard("واحدهای اندازه‌گیری") {
@@ -746,14 +750,45 @@ private fun SettingsScreen(
 }
 
 @Composable
-private fun SettingsChoiceRow(title: String, selected: String, options: List<Pair<String, String>>, onSelect: (String) -> Unit) {
+private fun SettingsChoiceRow(
+    title: String,
+    selected: String,
+    options: List<Pair<String, String>>,
+    onSelect: (String) -> Unit,
+    expanded: Boolean = false
+) {
     Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
         Text(title, color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp)
-        Row(Modifier.fillMaxWidth().padding(top = 7.dp).horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-            options.forEach { (value, label) ->
-                NumberStyleChip(label = label, sample = "", selected = value == selected,
-                    onClick = { onSelect(value) }, modifier = Modifier)
+        if (expanded) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 8.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                options.forEach { (value, label) ->
+                    NumberStyleChip(
+                        label = label,
+                        sample = "",
+                        selected = value == selected,
+                        onClick = { onSelect(value) },
+                        modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
+                        large = true
+                    )
+                }
+            }
+        } else {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 7.dp).horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
+            ) {
+                options.forEach { (value, label) ->
+                    NumberStyleChip(
+                        label = label,
+                        sample = "",
+                        selected = value == selected,
+                        onClick = { onSelect(value) },
+                        modifier = Modifier
+                    )
+                }
             }
         }
     }
@@ -803,7 +838,8 @@ private fun NumberStyleChip(
     sample: String,
     selected: Boolean,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    large: Boolean = false
 ) {
     val shape = RoundedCornerShape(12.dp)
     Row(
@@ -819,16 +855,21 @@ private fun NumberStyleChip(
                 shape
             )
             .clickable(onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 10.dp),
+            .padding(
+                horizontal = if (large) 10.dp else 7.dp,
+                vertical = if (large) 12.dp else 10.dp
+            ),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
             faTime(label),
             color = Color.White.copy(alpha = 0.90f),
-            fontSize = 10.sp
+            fontSize = if (large) 12.sp else 10.sp,
+            textAlign = TextAlign.Center,
+            maxLines = 1
         )
-        Text(
+        if (sample.isNotEmpty()) Text(
             faTime(sample),
             color = Color.White,
             fontSize = 13.sp,
