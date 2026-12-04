@@ -195,7 +195,10 @@ jobs:
           tag_name: ${{ steps.app_version.outputs.tag }}
           name: Qandil Weather ${{ steps.app_version.outputs.tag }}
           body: |
-            - ساده‌سازی پنجرهٔ به‌روزرسانی داخلی؛ نمایش فقط فهرست تغییرات نسخه.
+            - نمایش وضعیت هوا با ایموجی‌های بومی دستگاه و حذف ابرهای متحرک پس‌زمینه.
+            - بازطراحی پیش‌بینی هفتگی با نام کامل روزها و نمودار خواناتر دمای بیشینه و کمینه.
+            - انتقال پیش‌بینی ساعتی به بالای صفحه و نمایش مسیر خورشید در انتهای صفحه.
+            - افزودن صفحهٔ مستقل تنظیمات با ۱۹ گزینهٔ شخصی‌سازی و انتخاب اعداد فارسی یا لاتین.
             - Package: com.example.weather
             - App version: ${{ steps.app_version.outputs.name }}
             - Version code: ${{ steps.app_version.outputs.code }}
