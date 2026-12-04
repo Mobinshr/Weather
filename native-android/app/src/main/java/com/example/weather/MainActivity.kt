@@ -606,7 +606,7 @@ private fun QandilWeatherApp() {
                     )
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         Column(
-                            Modifier.align(Alignment.TopLeft)
+                            Modifier.align(Alignment.TopStart)
                                 .padding(start = 18.dp, top = 38.dp)
                                 .width(174.dp)
                                 .clip(RoundedCornerShape(18.dp))
