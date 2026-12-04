@@ -147,7 +147,7 @@ jobs:
           set -euo pipefail
           APK="native-android/app/build/outputs/apk/release/app-release.apk"
           test -s "$APK"
-          VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" 2>&1)"
+          VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs --min-sdk-version 26 "$APK" 2>&1)"
           echo "$VERIFY_OUTPUT"
           grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
           grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$VERIFY_OUTPUT"
@@ -203,7 +203,7 @@ jobs:
             - Version code: ${{ steps.app_version.outputs.code }}
             - Release tag: ${{ steps.app_version.outputs.tag }}
             - APK file: app-release.apk
-            - Minimum Android: 7.0 (API 24)
+            - Minimum Android: 8.0 (API 26)
             - Kotlin + Jetpack Compose
             - امضای نهایی APK با طرح‌های V1، V2 و V3 و بررسی گواهی انتشار در CI
             - ثبت خطاهای بسته‌شدن ناگهانی و نمایش گزارش قابل کپی در اجرای بعدی
