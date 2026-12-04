@@ -315,11 +315,6 @@ private fun AppUpdateDialog(
                     Text(statusText, color = MaterialTheme.colorScheme.primary)
                 }
                 errorText?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                Text(
-                    "پس از دانلود، نصب از طریق پنجرهٔ رسمی اندروید انجام می‌شود و تأیید نهایی با شماست.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         },
         confirmButton = {
