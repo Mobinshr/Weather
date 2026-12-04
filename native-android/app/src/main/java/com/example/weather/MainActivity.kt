@@ -58,6 +58,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -77,11 +78,13 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -97,6 +100,11 @@ private const val REFRESH_INTERVAL_MS = 5L * 60L * 1000L
 private const val RAIN_ALERT_THRESHOLD = 60
 private const val TODAY_RAIN_THRESHOLD = 70
 private const val RAIN_WINDOW_HOURS = 6
+
+private object NumberDisplay {
+    @Volatile
+    var usePersianDigits: Boolean = true
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -123,6 +131,14 @@ private fun QandilWeatherApp() {
     var status by remember { mutableStateOf("در حال آماده‌سازی") }
     var query by remember { mutableStateOf("") }
     var suggestions by remember { mutableStateOf<List<CityPlace>>(emptyList()) }
+    val displayPreferences = remember {
+        context.getSharedPreferences("qandil_native", Context.MODE_PRIVATE)
+    }
+    var persianDigits by remember {
+        val savedPreference = displayPreferences.getBoolean("persian_digits", true)
+        NumberDisplay.usePersianDigits = savedPreference
+        mutableStateOf(savedPreference)
+    }
     var refreshKey by remember { mutableStateOf(0) }
     var notificationsEnabled by remember { mutableStateOf(repository.notificationsEnabled()) }
     var isOnline by remember { mutableStateOf(hasInternet(context)) }
@@ -131,6 +147,7 @@ private fun QandilWeatherApp() {
     val palette = weatherPalette(weather?.weatherCode ?: 0, weather?.isDay ?: true)
 
     SideEffect {
+        NumberDisplay.usePersianDigits = persianDigits
         (context as? ComponentActivity)?.window?.let { window ->
             window.statusBarColor = palette.top.toArgbInt()
             window.navigationBarColor = palette.bottom.toArgbInt()
@@ -190,7 +207,7 @@ private fun QandilWeatherApp() {
             status = when {
                 !hasInternet(context) -> "نمایش اطلاعات ذخیره‌شده · آفلاین"
                 age > REFRESH_INTERVAL_MS -> "نمایش آخرین اطلاعات ذخیره‌شده"
-                else -> "آخرین دریافت: " + SimpleDateFormat("HH:mm", Locale("fa", "IR")).format(Date(loaded.fetchedAt))
+                else -> "آخرین دریافت: " + formatClock(Date(loaded.fetchedAt))
             }
             if (notificationsEnabled) sendRainNotifications(context, loaded)
         } catch (exception: Exception) {
@@ -272,7 +289,13 @@ private fun QandilWeatherApp() {
                     }
                 },
                 onRefresh = { refreshKey++ },
-                loading = loading
+                loading = loading,
+                persianDigits = persianDigits,
+                onPersianDigitsChange = { selected ->
+                    NumberDisplay.usePersianDigits = selected
+                    persianDigits = selected
+                    displayPreferences.edit().putBoolean("persian_digits", selected).apply()
+                }
             )
 
             if (suggestions.isNotEmpty()) {
@@ -335,10 +358,10 @@ private fun WeatherAtmosphere(palette: WeatherPalette, weatherCode: Int, isDay: 
         label = "atmosphere-phase"
     )
 
-    Canvas(Modifier.fillMaxSize()) {
+    Canvas(Modifier.fillMaxWidth().height(360.dp)) {
         val width = size.width
         val height = size.height
-        val sceneHeight = height * 0.46f
+        val sceneHeight = height * 0.92f
         val phaseAngle = phase * 2f * Math.PI.toFloat()
         val pulse = 0.96f + 0.04f * kotlin.math.sin(phaseAngle)
 
@@ -518,37 +541,238 @@ private fun SearchToolbar(
     onLocation: () -> Unit,
     onNotifications: () -> Unit,
     onRefresh: () -> Unit,
-    loading: Boolean
+    loading: Boolean,
+    persianDigits: Boolean,
+    onPersianDigitsChange: (Boolean) -> Unit
 ) {
+    var expanded by remember { mutableStateOf(false) }
+    var settingsExpanded by remember { mutableStateOf(false) }
+
+    Column(Modifier.fillMaxWidth().padding(top = 2.dp)) {
+        // Keep the launcher at the physical top-left, independent of the app language.
+        CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(
+                    Modifier.size(46.dp)
+                        .clip(RoundedCornerShape(15.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.22f),
+                                    Color.White.copy(alpha = 0.10f)
+                                )
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.17f), RoundedCornerShape(15.dp))
+                        .clickable { expanded = !expanded },
+                    contentAlignment = Alignment.Center
+                ) {
+                    FourSquareMenuGlyph()
+                }
+            }
+        }
+
+        if (expanded) {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                Column(
+                    Modifier.fillMaxWidth().padding(top = 8.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(
+                            Brush.linearGradient(
+                                listOf(
+                                    Color(0xE82E4058),
+                                    Color(0xD91B2B43)
+                                )
+                            )
+                        )
+                        .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(20.dp))
+                        .padding(horizontal = 12.dp, vertical = 11.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .padding(start = 11.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("⌕", color = Color.White, fontSize = 23.sp)
+                        Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                            if (query.isEmpty()) {
+                                Text("جستجوی شهر", color = Color.White.copy(alpha = .68f), fontSize = 13.sp)
+                            }
+                            BasicTextField(
+                                value = query,
+                                onValueChange = onQueryChange,
+                                singleLine = true,
+                                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
+                                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 40.dp)
+                            )
+                        }
+                        Box(
+                            Modifier.size(8.dp).clip(CircleShape)
+                                .background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444))
+                        )
+                    }
+
+                    Spacer(Modifier.height(9.dp))
+                    Row(
+                        Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(Color.White.copy(alpha = 0.075f))
+                            .clickable { settingsExpanded = !settingsExpanded }
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("⚙", color = Color.White, fontSize = 17.sp)
+                        Text(
+                            "تنظیمات",
+                            color = Color.White,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            modifier = Modifier.padding(start = 8.dp)
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            if (settingsExpanded) "بستن" else "نمایش",
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 11.sp
+                        )
+                    }
+
+                    if (settingsExpanded) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 2.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text(
+                                    "نمایش اعداد",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    "شیوه نمایش اعداد در برنامه",
+                                    color = Color.White.copy(alpha = 0.62f),
+                                    fontSize = 9.sp
+                                )
+                            }
+                            NumberStyleChip(
+                                label = "فارسی",
+                                sample = "۱۲۳",
+                                selected = persianDigits,
+                                onClick = { onPersianDigitsChange(true) },
+                                modifier = Modifier.weight(1f)
+                            )
+                            NumberStyleChip(
+                                label = "لاتین",
+                                sample = "123",
+                                selected = !persianDigits,
+                                onClick = { onPersianDigitsChange(false) },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(9.dp))
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        IconButton(
+                            onClick = onLocation,
+                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                        ) {
+                            Icon(Icons.Default.LocationOn, contentDescription = "موقعیت من", tint = Color.White)
+                        }
+                        IconButton(
+                            onClick = onNotifications,
+                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                        ) {
+                            Icon(
+                                Icons.Default.Notifications,
+                                contentDescription = "اعلان بارش",
+                                tint = if (notificationsEnabled) Color(0xFFFFE082) else Color.White
+                            )
+                        }
+                        IconButton(
+                            onClick = onRefresh,
+                            enabled = !loading,
+                            modifier = Modifier.size(42.dp).clip(RoundedCornerShape(13.dp))
+                                .background(Color.White.copy(alpha = 0.10f))
+                        ) {
+                            Icon(Icons.Default.Refresh, contentDescription = "به‌روزرسانی", tint = Color.White)
+                        }
+                        AppUpdateControl()
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NumberStyleChip(
+    label: String,
+    sample: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val shape = RoundedCornerShape(12.dp)
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(13.dp))
-            .background(Color.White.copy(alpha = .19f))
-            .padding(start = 10.dp, end = 4.dp, top = 3.dp, bottom = 3.dp),
+        modifier.clip(shape)
+            .background(
+                if (selected) Color(0xFF5C9CD1).copy(alpha = 0.34f)
+                else Color.White.copy(alpha = 0.075f)
+            )
+            .border(
+                1.dp,
+                if (selected) Color(0xFFB7DDFF).copy(alpha = 0.62f)
+                else Color.White.copy(alpha = 0.10f),
+                shape
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.size(10.dp).clip(CircleShape).background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444)))
-        Text("  🔍", fontSize = 15.sp)
-        Box(Modifier.weight(1f).padding(horizontal = 5.dp)) {
-            if (query.isEmpty()) Text("جستجوی شهر", color = Color.White.copy(alpha = .67f), fontSize = 14.sp)
-            BasicTextField(
-                value = query,
-                onValueChange = onQueryChange,
-                singleLine = true,
-                textStyle = TextStyle(color = Color.White, fontSize = 14.sp),
-                cursorBrush = androidx.compose.ui.graphics.SolidColor(Color.White),
-                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 40.dp)
-            )
+        Text(
+            label,
+            color = Color.White.copy(alpha = 0.90f),
+            fontSize = 10.sp
+        )
+        Text(
+            sample,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = 5.dp)
+        )
+    }
+}
+
+@Composable
+private fun FourSquareMenuGlyph() {
+    val tile = Modifier.size(7.dp).clip(RoundedCornerShape(2.dp))
+        .background(Color.White.copy(alpha = 0.96f))
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(tile)
+            Box(tile)
         }
-        IconButton(onClick = onLocation, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.Default.LocationOn, contentDescription = "موقعیت من", tint = Color.White)
+        Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            Box(tile)
+            Box(tile)
         }
-        IconButton(onClick = onNotifications, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.Default.Notifications, contentDescription = "اعلان بارش", tint = if (notificationsEnabled) Color(0xFFFFE082) else Color.White)
-        }
-        IconButton(onClick = onRefresh, enabled = !loading, modifier = Modifier.size(38.dp)) {
-            Icon(Icons.Default.Refresh, contentDescription = "به‌روزرسانی", tint = Color.White)
-        }
-        AppUpdateControl()
     }
 }
 
@@ -643,24 +867,27 @@ private fun WeatherHero(data: WeatherSnapshot) {
             )
         }
 
-        Text(
-            weatherIcon(data.weatherCode),
-            fontSize = 48.sp,
-            modifier = Modifier.padding(top = 13.dp)
+        WeatherHeroIllustration(
+            weatherCode = data.weatherCode,
+            isDay = data.isDay,
+            modifier = Modifier.padding(top = 10.dp)
         )
         Text(
             fa(data.temperature.roundToInt()) + "°",
             color = Color.White,
-            fontSize = 82.sp,
-            lineHeight = 88.sp,
+            fontSize = 88.sp,
+            lineHeight = 92.sp,
             fontWeight = FontWeight.ExtraLight
         )
         Text(
             weatherDescription(data.weatherCode),
-            color = Color.White.copy(alpha = 0.92f),
-            fontSize = 15.sp,
-            fontWeight = FontWeight.Medium,
-            modifier = Modifier.padding(top = 1.dp)
+            color = Color.White,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(top = 2.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.105f))
+                .padding(horizontal = 15.dp, vertical = 6.dp)
         )
         Text(
             "حس واقعی " + fa(data.feelsLike.roundToInt()) + "°",
@@ -687,25 +914,165 @@ private fun WeatherHero(data: WeatherSnapshot) {
 }
 
 @Composable
+private fun WeatherHeroIllustration(
+    weatherCode: Int,
+    isDay: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val animation = rememberInfiniteTransition(label = "hero-weather-motion")
+    val phase by animation.animateFloat(
+        initialValue = 0f,
+        targetValue = 1f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 5_200, easing = LinearEasing)
+        ),
+        label = "hero-weather-phase"
+    )
+    val isRain = weatherCode in 51..67 || weatherCode in 80..82 || weatherCode in 95..99
+    val isSnow = weatherCode in 71..77 || weatherCode in 85..86
+    val isFog = weatherCode == 45 || weatherCode == 48
+    val isClear = weatherCode == 0
+
+    Canvas(modifier.size(width = 132.dp, height = 102.dp)) {
+        val widthPx = size.width
+        val heightPx = size.height
+        val drift = kotlin.math.sin(phase * 2f * Math.PI.toFloat()) * 2.2.dp.toPx()
+        val pulse = 0.97f + 0.03f * kotlin.math.sin(phase * 2f * Math.PI.toFloat())
+        val sunCenter = Offset(widthPx * 0.35f, heightPx * 0.34f)
+        val sunRadius = 18.dp.toPx() * pulse
+
+        if (isDay && weatherCode in 0..2) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(
+                        Color(0xFFFFE6A8).copy(alpha = 0.40f),
+                        Color(0xFFFFD27A).copy(alpha = 0.13f),
+                        Color.Transparent
+                    ),
+                    center = sunCenter,
+                    radius = 45.dp.toPx()
+                ),
+                radius = 45.dp.toPx(),
+                center = sunCenter
+            )
+            repeat(12) { index ->
+                val angle = index * (Math.PI.toFloat() / 6f) + phase * 0.08f
+                val inner = sunRadius + 5.dp.toPx()
+                val outer = inner + 7.dp.toPx()
+                drawLine(
+                    Color(0xFFFFE5B2).copy(alpha = 0.72f),
+                    Offset(
+                        sunCenter.x + kotlin.math.cos(angle) * inner,
+                        sunCenter.y + kotlin.math.sin(angle) * inner
+                    ),
+                    Offset(
+                        sunCenter.x + kotlin.math.cos(angle) * outer,
+                        sunCenter.y + kotlin.math.sin(angle) * outer
+                    ),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+            drawCircle(Color(0xFFFFD98A), sunRadius, sunCenter)
+        } else if (!isDay) {
+            val moonCenter = Offset(widthPx * 0.35f, heightPx * 0.34f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    listOf(Color(0xFFBFD8FF).copy(alpha = 0.28f), Color.Transparent),
+                    center = moonCenter,
+                    radius = 43.dp.toPx()
+                ),
+                radius = 43.dp.toPx(),
+                center = moonCenter
+            )
+            drawCircle(Color(0xFFE9F2FF), 17.dp.toPx(), moonCenter)
+                drawCircle(
+                Color(0xFFD4E3F8).copy(alpha = 0.38f),
+                2.dp.toPx(),
+                Offset(moonCenter.x - 5.dp.toPx(), moonCenter.y - 4.dp.toPx())
+            )
+            drawCircle(
+                Color(0xFFD4E3F8).copy(alpha = 0.28f),
+                1.5.dp.toPx(),
+                Offset(moonCenter.x + 5.dp.toPx(), moonCenter.y + 5.dp.toPx())
+            )
+        }
+
+        val cloudColor = Color(0xFFEAF4FF)
+        val cloudShift = if (isClear) 0f else drift
+        if (!isClear) {
+            val cloudBase = Offset(widthPx * 0.29f + cloudShift, heightPx * 0.53f)
+            drawOval(
+                color = Color(0xFF8FA9C7).copy(alpha = 0.30f),
+                topLeft = Offset(cloudBase.x, cloudBase.y - 5.dp.toPx()),
+                size = Size(widthPx * 0.53f, 27.dp.toPx())
+            )
+            drawCircle(cloudColor, 14.dp.toPx(), Offset(widthPx * 0.45f + cloudShift, heightPx * 0.49f))
+            drawCircle(cloudColor, 19.dp.toPx(), Offset(widthPx * 0.59f + cloudShift, heightPx * 0.42f))
+            drawCircle(cloudColor, 13.dp.toPx(), Offset(widthPx * 0.75f + cloudShift, heightPx * 0.50f))
+            drawOval(
+                color = cloudColor,
+                topLeft = Offset(cloudBase.x, cloudBase.y - 1.dp.toPx()),
+                size = Size(widthPx * 0.53f, 23.dp.toPx())
+            )
+        }
+
+        if (isRain) {
+            repeat(6) { index ->
+                val x = widthPx * (0.37f + index * 0.075f) + cloudShift
+                val y = heightPx * 0.73f + (index % 2) * 2.dp.toPx()
+                drawLine(
+                    Color(0xFFBDEAFF).copy(alpha = 0.92f),
+                    Offset(x, y),
+                    Offset(x - 3.dp.toPx(), y + 8.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        } else if (isSnow) {
+            repeat(6) { index ->
+                val x = widthPx * (0.37f + index * 0.075f) + cloudShift
+                val y = heightPx * 0.75f + (index % 2) * 2.dp.toPx()
+                drawCircle(Color.White.copy(alpha = 0.95f), 2.dp.toPx(), Offset(x, y))
+            }
+        } else if (isFog) {
+            repeat(3) { index ->
+                val y = heightPx * (0.72f + index * 0.09f)
+                drawLine(
+                    Color(0xFFD8E8F8).copy(alpha = 0.66f),
+                    Offset(widthPx * 0.34f, y),
+                    Offset(widthPx * 0.82f, y + 2.dp.toPx()),
+                    strokeWidth = 2.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+            }
+        }
+    }
+}
+
+@Composable
 private fun WeatherCard(title: String, content: @Composable () -> Unit) {
-    val shape = RoundedCornerShape(21.dp)
+    val shape = RoundedCornerShape(24.dp)
     Column(
-        Modifier.fillMaxWidth().padding(top = 10.dp).clip(shape)
+        Modifier.fillMaxWidth().padding(top = 12.dp).clip(shape)
             .background(
                 Brush.linearGradient(
-                    listOf(Color.White.copy(alpha = 0.105f), Color.White.copy(alpha = 0.055f))
+                    listOf(
+                        Color.White.copy(alpha = 0.135f),
+                        Color(0xFFB8D5F5).copy(alpha = 0.075f)
+                    )
                 )
             )
-            .border(1.dp, Color.White.copy(alpha = 0.105f), shape)
-            .padding(start = 15.dp, end = 15.dp, top = 14.dp, bottom = 14.dp)
+            .border(1.dp, Color.White.copy(alpha = 0.13f), shape)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp)
     ) {
         Text(
             title,
             color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold
         )
-        Spacer(Modifier.height(11.dp))
+        Spacer(Modifier.height(13.dp))
         content()
     }
 }
@@ -1193,17 +1560,19 @@ private fun WeatherStats(data: WeatherSnapshot) {
 
 @Composable
 private fun WeatherMetric(icon: String, label: String, value: String, note: String, modifier: Modifier = Modifier) {
+    val tileShape = RoundedCornerShape(19.dp)
     Column(
-        modifier.height(104.dp).clip(RoundedCornerShape(16.dp))
-            .background(Color.White.copy(alpha = 0.065f))
-            .padding(horizontal = 11.dp, vertical = 9.dp),
+        modifier.height(112.dp).clip(tileShape)
+            .background(Color.White.copy(alpha = 0.085f))
+            .border(1.dp, Color.White.copy(alpha = 0.085f), tileShape)
+            .padding(horizontal = 11.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(icon, fontSize = 18.sp)
-            Text(label, color = Color.White.copy(alpha = 0.70f), fontSize = 10.sp, modifier = Modifier.padding(start = 6.dp))
+            Text(icon, fontSize = 19.sp)
+            Text(label, color = Color.White.copy(alpha = 0.76f), fontSize = 11.sp, modifier = Modifier.padding(start = 6.dp))
         }
-        Text(value, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
+        Text(value, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
         Text(note, color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
     }
 }
@@ -1253,11 +1622,11 @@ private fun StatCard(
 private fun FooterInfo(status: String, online: Boolean, fetchedAt: Long, remainingMs: Long) {
     val minutes = remainingMs / 60_000L
     val seconds = (remainingMs % 60_000L) / 1_000L
-    val updateTime = SimpleDateFormat("HH:mm", Locale("fa", "IR")).format(Date(fetchedAt))
+    val updateTime = formatClock(Date(fetchedAt))
     Column(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         Text("منبع داده: Open-Meteo", color = Color.White.copy(alpha = .65f), fontSize = 11.sp)
         Text("ساخته شده توسط mobin", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
-        Text("نسخه برنامه: " + BuildConfig.VERSION_NAME, color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
+        Text("نسخه برنامه: " + faTime(BuildConfig.VERSION_NAME), color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
     }
 }
 
@@ -1274,20 +1643,29 @@ private fun formatTime(value: String): String {
     return match?.value?.let { faTime(it) } ?: "—"
 }
 
-private fun faTime(value: String): String = value.map { char ->
-    when (char) {
-        '0' -> '۰'; '1' -> '۱'; '2' -> '۲'; '3' -> '۳'; '4' -> '۴'
-        '5' -> '۵'; '6' -> '۶'; '7' -> '۷'; '8' -> '۸'; '9' -> '۹'
-        else -> char
-    }
-}.joinToString("")
+private fun faTime(value: String): String {
+    if (!NumberDisplay.usePersianDigits) return value
+    return value.map { char ->
+        when (char) {
+            '0' -> '۰'; '1' -> '۱'; '2' -> '۲'; '3' -> '۳'; '4' -> '۴'
+            '5' -> '۵'; '6' -> '۶'; '7' -> '۷'; '8' -> '۸'; '9' -> '۹'
+            else -> char
+        }
+    }.joinToString("")
+}
 
 private fun fa(value: Int): String = faTime(value.toString())
+
+private fun formatClock(date: Date): String {
+    val locale = if (NumberDisplay.usePersianDigits) Locale("fa", "IR") else Locale.US
+    return faTime(SimpleDateFormat("HH:mm", locale).format(date))
+}
 
 private fun formatMillimeters(value: Double): String {
     val safeValue = if (value.isFinite()) value.coerceAtLeast(0.0) else 0.0
     val formatted = String.format(Locale.US, "%.1f", safeValue).removeSuffix(".0")
-    return faTime(formatted.replace('.', '٫'))
+    val decimalMark = if (NumberDisplay.usePersianDigits) '٫' else '.'
+    return faTime(formatted.replace('.', decimalMark))
 }
 
 private fun temperatureColor(value: Double): Color = when {
