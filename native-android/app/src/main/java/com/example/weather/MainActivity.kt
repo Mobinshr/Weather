@@ -605,36 +605,38 @@ private fun QandilWeatherApp() {
                             .clickable { menuVisible = false }
                     )
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        Column(
-                            Modifier.align(Alignment.TopStart)
-                                .padding(start = 18.dp, top = 38.dp)
-                                .width(174.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(Color(0xF222252B))
-                                .padding(horizontal = 13.dp, vertical = 4.dp)
-                        ) {
-                            Row(
-                                Modifier.fillMaxWidth().clickable {
-                                    menuVisible = false
-                                    activeScreen = "cities"
-                                    query = ""
-                                    suggestions = emptyList()
-                                }.padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
+                        Box(Modifier.fillMaxSize()) {
+                            Column(
+                                Modifier.align(Alignment.TopStart)
+                                    .padding(start = 18.dp, top = 42.dp)
+                                    .width(174.dp)
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .background(Color(0xF222252B))
+                                    .padding(horizontal = 13.dp, vertical = 4.dp)
                             ) {
-                                Text("مدیریت شهرها", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
-                            }
-                            Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.13f)))
-                            Row(
-                                Modifier.fillMaxWidth().clickable {
-                                    menuVisible = false
-                                    activeScreen = "settings"
-                                }.padding(vertical = 10.dp),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text("تنظیمات", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        menuVisible = false
+                                        activeScreen = "cities"
+                                        query = ""
+                                        suggestions = emptyList()
+                                    }.padding(vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("مدیریت شهرها", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                }
+                                Box(Modifier.fillMaxWidth().height(1.dp).background(Color.White.copy(alpha = 0.13f)))
+                                Row(
+                                    Modifier.fillMaxWidth().clickable {
+                                        menuVisible = false
+                                        activeScreen = "settings"
+                                    }.padding(vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.End,
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text("تنظیمات", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                                }
                             }
                         }
                     }
