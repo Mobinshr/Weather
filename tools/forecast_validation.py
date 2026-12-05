@@ -104,6 +104,34 @@ def aggregate_daily(
     return result
 
 
+def build_reference(
+    temperature_hourly: dict[str, Any],
+    precipitation_hourly: dict[str, Any],
+) -> dict[str, dict[str, float]]:
+    """Join temperature from ERA5-Land and precipitation from ERA5 by local date."""
+    temperature_times = temperature_hourly["time"]
+    precipitation_times = precipitation_hourly["time"]
+    temperature_days = aggregate_daily(
+        temperature_times,
+        temperature_hourly.get("temperature_2m", []),
+        [0.0] * len(temperature_times),
+    )
+    precipitation_days = aggregate_daily(
+        precipitation_times,
+        [0.0] * len(precipitation_times),
+        precipitation_hourly.get("precipitation", []),
+    )
+    shared_dates = set(temperature_days).intersection(precipitation_days)
+    return {
+        day: {
+            "tmax": temperature_days[day]["tmax"],
+            "tmin": temperature_days[day]["tmin"],
+            "precipitation_mm": precipitation_days[day]["precipitation_mm"],
+        }
+        for day in sorted(shared_dates)
+    }
+
+
 def score_pairs(
     forecast: dict[str, dict[str, float]],
     reference: dict[str, dict[str, float]],
@@ -176,27 +204,36 @@ def build_report(days: int = 60) -> dict[str, Any]:
     start_day = end_day - timedelta(days=days - 1)
     start_text, end_text = start_day.isoformat(), end_day.isoformat()
 
-    archive = fetch_json(
+    common_archive_params = {
+        "latitude": str(LATITUDE),
+        "longitude": str(LONGITUDE),
+        "start_date": start_text,
+        "end_date": end_text,
+        "timezone": TIMEZONE,
+        "cell_selection": "land",
+    }
+    # ERA5-Land provides the finer-grid temperature reference. It does not expose
+    # precipitation in Open-Meteo's historical variable matrix, so rainfall is
+    # verified separately against ERA5, which does provide hourly precipitation.
+    era5_land = fetch_json(
         ARCHIVE_URL,
-        {
-            "latitude": str(LATITUDE),
-            "longitude": str(LONGITUDE),
-            "start_date": start_text,
-            "end_date": end_text,
-            "hourly": "temperature_2m,precipitation",
-            "timezone": TIMEZONE,
-            "models": "era5_land",
-            "cell_selection": "land",
-        },
+        {**common_archive_params, "hourly": "temperature_2m", "models": "era5_land"},
     )
-    actual_hourly = _hourly_payload(archive)
-    reference = aggregate_daily(
-        actual_hourly["time"],
-        actual_hourly.get("temperature_2m", []),
-        actual_hourly.get("precipitation", []),
+    era5 = fetch_json(
+        ARCHIVE_URL,
+        {**common_archive_params, "hourly": "precipitation", "models": "era5"},
     )
+    temperature_hourly = _hourly_payload(era5_land)
+    precipitation_hourly = _hourly_payload(era5)
+    reference = build_reference(temperature_hourly, precipitation_hourly)
     if not reference:
-        raise RuntimeError("ERA5-Land returned no complete reference days for the selected period")
+        temp_count = len(temperature_hourly.get("time", []))
+        rain_count = len(precipitation_hourly.get("time", []))
+        raise RuntimeError(
+            "No overlapping complete reference days. "
+            f"ERA5-Land hourly rows={temp_count}; ERA5 hourly rows={rain_count}; "
+            f"window={start_text}..{end_text}"
+        )
 
     results: list[dict[str, Any]] = []
     skipped_models: list[dict[str, str]] = []
@@ -284,12 +321,22 @@ def build_report(days: int = 60) -> dict[str, Any]:
         },
         "period": {"start": start_text, "end": end_text, "days_requested": days},
         "reference": {
-            "name": "ERA5-Land",
-            "type": "gridded_reanalysis",
+            "temperature": {
+                "name": "ERA5-Land",
+                "grid_resolution_km": 11,
+                "type": "gridded_reanalysis",
+            },
+            "precipitation": {
+                "name": "ERA5",
+                "grid_resolution_km": 25,
+                "type": "gridded_reanalysis",
+            },
             "is_station_observation": False,
             "note": (
-                "ERA5-Land is a model-based reanalysis reference, not direct observations from "
-                "Piranshahr WMO station 40724. Metrics show agreement with this reference only."
+                "Temperature is compared with ERA5-Land and precipitation with ERA5 because "
+                "the ERA5-Land variable matrix does not provide precipitation. These are "
+                "gridded reanalysis references, not direct observations from Piranshahr WMO "
+                "station 40724; the grids have different spatial resolutions."
             ),
             "url": "https://archive-api.open-meteo.com/v1/archive",
         },
@@ -312,7 +359,7 @@ def render_summary(report: dict[str, Any]) -> str:
         "## Piranshahr forecast skill check",
         "",
         f"Reference window: {report['period']['start']} to {report['period']['end']}",
-        f"Reference days: {report['sampled_reference_days']} (ERA5-Land reanalysis; not station observations)",
+        f"Reference days: {report['sampled_reference_days']} (ERA5-Land temperature + ERA5 precipitation; not station observations)",
         "",
         "| Lead | Model | Samples | Temp MAE | Tmax MAE | Tmin MAE | Precip MAE | Wet-day F1 |",
         "|---:|---|---:|---:|---:|---:|---:|---:|",
