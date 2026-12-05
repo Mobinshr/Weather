@@ -85,7 +85,11 @@ data class DayForecast(
     val weatherCode: Int,
     val uvIndex: Double,
     val sunrise: String,
-    val sunset: String
+    val sunset: String,
+    val precipitationSumMm: Double = 0.0,
+    val rainSumMm: Double = 0.0,
+    val showersSumMm: Double = 0.0,
+    val precipitationHours: Double = 0.0
 ) {
     fun label(languageCode: String = "fa"): String = try {
         LocalDate.parse(date).dayOfWeek.getDisplayName(TextStyle.FULL, AppLanguage.locale(languageCode))
@@ -144,7 +148,11 @@ data class WeatherSnapshot(
                 .put("weatherCode", it.weatherCode)
                 .put("uvIndex", it.uvIndex)
                 .put("sunrise", it.sunrise)
-                .put("sunset", it.sunset))
+                .put("sunset", it.sunset)
+                .put("precipitationSumMm", it.precipitationSumMm)
+                .put("rainSumMm", it.rainSumMm)
+                .put("showersSumMm", it.showersSumMm)
+                .put("precipitationHours", it.precipitationHours))
         }
         return JSONObject()
             .put("city", city.name)
@@ -197,7 +205,11 @@ data class WeatherSnapshot(
                     item.optInt("weatherCode"),
                     item.optDouble("uvIndex", 0.0),
                     item.optString("sunrise"),
-                    item.optString("sunset")
+                    item.optString("sunset"),
+                    item.optDouble("precipitationSumMm", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
+                    item.optDouble("rainSumMm", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
+                    item.optDouble("showersSumMm", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
+                    item.optDouble("precipitationHours", 0.0).let { if (it.isFinite()) it.coerceIn(0.0, 24.0) else 0.0 }
                 )
             }
             val aqiValue = json.opt("airQuality")
