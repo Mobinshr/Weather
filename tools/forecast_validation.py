@@ -12,6 +12,7 @@ import math
 import os
 import statistics
 import sys
+import time
 from collections import defaultdict
 from datetime import date, datetime, timedelta
 from pathlib import Path
@@ -37,17 +38,30 @@ MODEL_CANDIDATES = (
 LEADS = range(1, 8)
 WET_THRESHOLD_MM = 0.1
 MIN_HOURLY_COVERAGE = 18
-MIN_SAMPLES_FOR_RECOMMENDATION = 25
+MIN_SAMPLES_FOR_RECOMMENDATION = 60
+MIN_TEMPERATURE_IMPROVEMENT_FRACTION = 0.05
+MIN_PRECIPITATION_IMPROVEMENT_FRACTION = 0.05
+MAX_WET_DAY_F1_DROP = 0.02
 
 
 def fetch_json(base_url: str, params: dict[str, str]) -> dict[str, Any]:
     url = base_url + "?" + urlencode(params)
     request = Request(url, headers={"Accept": "application/json", "User-Agent": "QandilForecastValidation/1.0"})
-    try:
-        with urlopen(request, timeout=45) as response:
-            payload = response.read(8 * 1024 * 1024 + 1)
-    except (HTTPError, URLError, TimeoutError) as error:
-        raise RuntimeError(f"API request failed ({base_url}): {error}") from error
+    last_error: Exception | None = None
+    for attempt in range(3):
+        try:
+            with urlopen(request, timeout=45) as response:
+                payload = response.read(8 * 1024 * 1024 + 1)
+            last_error = None
+            break
+        except HTTPError as error:
+            raise RuntimeError(f"API request failed ({base_url}): {error}") from error
+        except (URLError, TimeoutError) as error:
+            last_error = error
+            if attempt < 2:
+                time.sleep(2 ** attempt)
+    if last_error is not None:
+        raise RuntimeError(f"API request failed after 3 attempts ({base_url}): {last_error}") from last_error
     if len(payload) > 8 * 1024 * 1024:
         raise RuntimeError("API response exceeded the 8 MiB safety limit")
     try:
@@ -193,9 +207,9 @@ def _hourly_payload(data: dict[str, Any]) -> dict[str, Any]:
     return hourly
 
 
-def build_report(days: int = 60) -> dict[str, Any]:
-    if days < 30 or days > 90:
-        raise ValueError("days must be between 30 and 90")
+def build_report(days: int = 180) -> dict[str, Any]:
+    if days < 60 or days > 365:
+        raise ValueError("days must be between 60 and 365")
 
     today = datetime.now(LOCAL_TZ).date()
     # ERA5-Land is typically available about five days behind real time.
@@ -289,24 +303,50 @@ def build_report(days: int = 60) -> dict[str, Any]:
         ]
         if not alternatives:
             continue
-        best_temperature = min(alternatives, key=lambda row: row["temperature_mae_c"])
-        best_rain = min(alternatives, key=lambda row: row["precipitation_mae_mm"])
+
+        temperature_candidates = [
+            row for row in alternatives
+            if row["temperature_mae_c"] <= base["temperature_mae_c"] *
+                (1.0 - MIN_TEMPERATURE_IMPROVEMENT_FRACTION)
+        ]
+        best_temperature = min(
+            temperature_candidates, key=lambda row: row["temperature_mae_c"]
+        ) if temperature_candidates else None
+
+        # Rainfall quantity and wet-day detection are complementary. Do not
+        # recommend a model that lowers MAE by missing substantially more wet days.
+        precipitation_candidates = [
+            row for row in alternatives
+            if row["precipitation_mae_mm"] <= base["precipitation_mae_mm"] *
+                (1.0 - MIN_PRECIPITATION_IMPROVEMENT_FRACTION)
+            and row["wet_day_f1"] >= base["wet_day_f1"] - MAX_WET_DAY_F1_DROP
+        ]
+        best_rain = min(
+            precipitation_candidates, key=lambda row: row["precipitation_mae_mm"]
+        ) if precipitation_candidates else None
+
         recommendations.append({
             "lead_days": lead,
+            "minimum_samples": MIN_SAMPLES_FOR_RECOMMENDATION,
+            "temperature_minimum_improvement_percent": 5.0,
             "best_match_temperature_mae_c": base["temperature_mae_c"],
-            "best_alternative_temperature_model": best_temperature["model"],
-            "best_alternative_temperature_mae_c": best_temperature["temperature_mae_c"],
+            "best_alternative_temperature_model": best_temperature["model"] if best_temperature else None,
+            "best_alternative_temperature_mae_c": best_temperature["temperature_mae_c"] if best_temperature else None,
             "temperature_improvement_percent": round(
                 (base["temperature_mae_c"] - best_temperature["temperature_mae_c"])
                 / max(base["temperature_mae_c"], 0.001) * 100, 1
-            ),
+            ) if best_temperature else None,
             "best_match_precipitation_mae_mm": base["precipitation_mae_mm"],
-            "best_alternative_precipitation_model": best_rain["model"],
-            "best_alternative_precipitation_mae_mm": best_rain["precipitation_mae_mm"],
+            "best_match_wet_day_f1": base["wet_day_f1"],
+            "best_alternative_precipitation_model": best_rain["model"] if best_rain else None,
+            "best_alternative_precipitation_mae_mm": best_rain["precipitation_mae_mm"] if best_rain else None,
+            "best_alternative_wet_day_f1": best_rain["wet_day_f1"] if best_rain else None,
+            "precipitation_minimum_improvement_percent": 5.0,
+            "maximum_allowed_wet_day_f1_drop": MAX_WET_DAY_F1_DROP,
             "precipitation_improvement_percent": round(
                 (base["precipitation_mae_mm"] - best_rain["precipitation_mae_mm"])
                 / max(base["precipitation_mae_mm"], 0.001) * 100, 1
-            ),
+            ) if best_rain else None,
             "automatic_model_switch": False,
         })
 
@@ -384,7 +424,7 @@ def render_summary(report: dict[str, Any]) -> str:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--days", type=int, default=60, help="back-test window (30–90 days)")
+    parser.add_argument("--days", type=int, default=180, help="back-test window (60–365 days)")
     parser.add_argument("--output", type=Path, default=Path("forecast-accuracy.json"))
     args = parser.parse_args()
 
