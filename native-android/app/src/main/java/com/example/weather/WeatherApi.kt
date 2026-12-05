@@ -24,8 +24,19 @@ object WeatherApi {
             "&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset,precipitation_probability_max,precipitation_sum,rain_sum,showers_sum,precipitation_hours" +
             "&timezone=auto&forecast_days=7"
 
-        // Fetch forecast and air quality concurrently to avoid serial network latency.
+        // Fetch the baseline and independent data sources concurrently.
         val forecastRequest = async { requestJson(forecastUrl) }
+        val usePiranshahrBlend = PiranshahrForecastBlend.isPiranshahr(city)
+        val iconModelRequest = if (usePiranshahrBlend) async {
+            runCatching {
+                requestJson("$forecastUrl&models=icon_global", connectTimeoutMs = 5_000, readTimeoutMs = 7_000)
+            }.getOrNull()
+        } else null
+        val ecmwfModelRequest = if (usePiranshahrBlend) async {
+            runCatching {
+                requestJson("$forecastUrl&models=ecmwf_ifs025", connectTimeoutMs = 5_000, readTimeoutMs = 7_000)
+            }.getOrNull()
+        } else null
         val airQualityRequest = async {
             runCatching {
                 requestJson(
@@ -37,6 +48,8 @@ object WeatherApi {
         }
         val json = forecastRequest.await()
         val aqi = airQualityRequest.await()
+        val iconModelJson = iconModelRequest?.await()
+        val ecmwfModelJson = ecmwfModelRequest?.await()
         val current = json.getJSONObject("current")
         val reportedWeatherCode = current.optInt("weather_code")
         val recentRainMm = current.optDouble("rain", 0.0).coerceAtLeast(0.0) +
@@ -102,6 +115,14 @@ object WeatherApi {
             )
         }
 
+        val adjustedDaily = if (usePiranshahrBlend) {
+            PiranshahrForecastBlend.apply(
+                bestMatch = daily,
+                iconDaily = parseModelDailyValues(iconModelJson),
+                ecmwfDaily = parseModelDailyValues(ecmwfModelJson)
+            )
+        } else daily
+
         val snapshot = WeatherSnapshot(
             city = city,
             temperature = current.getDouble("temperature_2m"),
@@ -114,7 +135,7 @@ object WeatherApi {
             currentTime = current.optString("time"),
             airQuality = aqi,
             hourly = hourly,
-            daily = daily
+            daily = adjustedDaily
         )
         require(snapshot.hourly.isNotEmpty() && snapshot.daily.isNotEmpty()) { "دادهٔ پیش‌بینی ناقص است" }
         snapshot
@@ -171,6 +192,43 @@ object WeatherApi {
 
     private fun normalizeCitySearchText(value: String): String = KnownCitySearch.normalize(value)
 
+    private fun parseModelDailyValues(json: JSONObject?): Map<String, ModelDailyValues> {
+        val daily = json?.optJSONObject("daily") ?: return emptyMap()
+        val times = daily.optJSONArray("time") ?: return emptyMap()
+        val minTemps = daily.optJSONArray("temperature_2m_min") ?: JSONArray()
+        val maxTemps = daily.optJSONArray("temperature_2m_max") ?: JSONArray()
+        val rainProbabilities = daily.optJSONArray("precipitation_probability_max") ?: JSONArray()
+        val weatherCodes = daily.optJSONArray("weather_code") ?: JSONArray()
+        val precipitationSums = daily.optJSONArray("precipitation_sum") ?: JSONArray()
+        val rainSums = daily.optJSONArray("rain_sum") ?: JSONArray()
+        val showersSums = daily.optJSONArray("showers_sum") ?: JSONArray()
+        val precipitationHours = daily.optJSONArray("precipitation_hours") ?: JSONArray()
+
+        return buildMap {
+            for (index in 0 until times.length()) {
+                val date = times.optString(index).takeIf { it.isNotBlank() } ?: continue
+                put(
+                    date,
+                    ModelDailyValues(
+                        minTemperature = nullableDouble(minTemps, index),
+                        maxTemperature = nullableDouble(maxTemps, index),
+                        rainProbability = nullableDouble(rainProbabilities, index)?.roundToInt()?.coerceIn(0, 100),
+                        weatherCode = nullableDouble(weatherCodes, index)?.roundToInt(),
+                        precipitationSumMm = nullableDouble(precipitationSums, index)?.coerceAtLeast(0.0),
+                        rainSumMm = nullableDouble(rainSums, index)?.coerceAtLeast(0.0),
+                        showersSumMm = nullableDouble(showersSums, index)?.coerceAtLeast(0.0),
+                        precipitationHours = nullableDouble(precipitationHours, index)?.coerceIn(0.0, 24.0)
+                    )
+                )
+            }
+        }
+    }
+
+    private fun nullableDouble(values: JSONArray, index: Int): Double? {
+        if (index !in 0 until values.length() || values.isNull(index)) return null
+        return values.optDouble(index, Double.NaN).takeIf { it.isFinite() }
+    }
+
     suspend fun reverseGeocode(latitude: Double, longitude: Double, preferredLanguage: String = "fa"): CityPlace = withContext(Dispatchers.IO) {
         val url = "https://api.bigdatacloud.net/data/reverse-geocode-client" +
             "?latitude=$latitude&longitude=$longitude&localityLanguage=${AppLanguage.apiLanguage(preferredLanguage)}"
@@ -189,11 +247,15 @@ object WeatherApi {
         )
     }
 
-    private fun requestJson(address: String): JSONObject {
+    private fun requestJson(
+        address: String,
+        connectTimeoutMs: Int = 12_000,
+        readTimeoutMs: Int = 18_000
+    ): JSONObject {
         val connection = URL(address).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
-        connection.connectTimeout = 12_000
-        connection.readTimeout = 18_000
+        connection.connectTimeout = connectTimeoutMs
+        connection.readTimeout = readTimeoutMs
         connection.setRequestProperty("Accept", "application/json")
         connection.setRequestProperty("User-Agent", "QandilNative/3.6.8")
         try {
