@@ -59,7 +59,7 @@ object PiranshahrForecastBlend {
                 )
             }
 
-            if (ecmwf?.minTemperature != null && ecmwf.maxTemperature != null) {
+            if (useEcmwfTemperature && ecmwf?.minTemperature != null && ecmwf.maxTemperature != null) {
                 day = day.copy(
                     minTemperature = ecmwf.minTemperature,
                     maxTemperature = ecmwf.maxTemperature
