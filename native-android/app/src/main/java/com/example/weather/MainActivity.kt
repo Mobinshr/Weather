@@ -1654,7 +1654,7 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                     val graphTop = 18.dp
                     val graphBottom = 114.dp
                     fun labelY(value: Double): androidx.compose.ui.unit.Dp =
-                        graphBottom - (((value - graphMin) / graphSpan).toFloat() * (graphBottom - graphTop))
+                        graphBottom - ((graphBottom - graphTop) * ((value - graphMin) / graphSpan).toFloat())
 
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
                         BoxWithConstraints(Modifier.width(contentWidth).height(graphHeight)) {
