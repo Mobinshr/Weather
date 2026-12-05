@@ -1,6 +1,12 @@
 name: Piranshahr Forecast Accuracy Check
 
 on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'tools/forecast_validation.py'
+      - 'tools/test_forecast_validation.py'
+      - '.github/workflows/forecast-validation.yml'
   push:
     branches: [main]
     paths:
