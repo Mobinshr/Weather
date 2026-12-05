@@ -32,7 +32,7 @@ object PiranshahrForecastBlend {
     private const val MAX_DISTANCE_KM = 15.0
     private const val EARTH_RADIUS_KM = 6371.0
     private val iconTemperatureDays = 0..3
-    private val ecmwfPrecipitationDays = setOf(1, 3, 5, 6)
+    private val ecmwfPrecipitationDays = setOf(1, 3, 4, 5, 6)
 
     fun isPiranshahr(city: CityPlace): Boolean =
         distanceKm(city.latitude, city.longitude, CENTER_LATITUDE, CENTER_LONGITUDE) <= MAX_DISTANCE_KM
