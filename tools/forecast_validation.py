@@ -170,8 +170,9 @@ def build_report(days: int = 60) -> dict[str, Any]:
         raise ValueError("days must be between 30 and 90")
 
     today = datetime.now(LOCAL_TZ).date()
-    # Leave a three-day buffer for the reanalysis archive to settle.
-    end_day = today - timedelta(days=3)
+    # ERA5-Land is typically available about five days behind real time.
+    # Keep an additional three-day buffer for delivery delays and incomplete daily rows.
+    end_day = today - timedelta(days=8)
     start_day = end_day - timedelta(days=days - 1)
     start_text, end_text = start_day.isoformat(), end_day.isoformat()
 
