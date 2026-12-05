@@ -576,7 +576,7 @@ private fun QandilWeatherApp() {
                         }
                         if (personalization["showWeeklyForecast"] != false) {
                             WeatherSectionDivider()
-                            WeeklyForecast(data.daily, data.temperature, temperatureUnit = temperatureUnit, languageCode = languageCode)
+                            WeeklyForecast(data.daily, data.temperature, temperatureUnit = temperatureUnit, precipitationUnit = precipitationUnit, languageCode = languageCode)
                         }
                         if (personalization["showWeatherStats"] != false) {
                             WeatherSectionDivider()
@@ -1593,7 +1593,7 @@ private fun HourlyForecast(hours: List<HourForecast>, temperatureUnit: String = 
 }
 
 @Composable
-private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, temperatureUnit: String = "c", languageCode: String = "fa", showGraph: Boolean = true) {
+private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, temperatureUnit: String = "c", precipitationUnit: String = "mm", languageCode: String = "fa", showGraph: Boolean = true) {
     WeatherCard("پیش‌بینی روزهای آینده") {
         if (days.isEmpty()) {
             Text("پیش‌بینی روزانه در دسترس نیست", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
@@ -1631,6 +1631,15 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                                 color = Color(0xFFB9E4FF),
                                 fontSize = 11.sp
                             )
+                            if (day.precipitationSumMm >= 0.1) {
+                                Text(
+                                    "💧 " + formatPrecipitationValue(day.precipitationSumMm, precipitationUnit) + if (precipitationUnit == "in") " in" else " mm",
+                                    color = Color(0xFFB9E4FF).copy(alpha = 0.88f),
+                                    fontSize = 9.sp,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
