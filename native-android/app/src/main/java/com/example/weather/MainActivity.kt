@@ -1647,40 +1647,93 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                         Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFB9E4FF)))
                         Text(" کمینه", color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
                     }
-                    Canvas(Modifier.width(contentWidth).height(104.dp)) {
-                        val minTemp = visibleDays.minOf { it.minTemperature } - 1.0
-                        val maxTemp = visibleDays.maxOf { it.maxTemperature } + 1.0
-                        val span = (maxTemp - minTemp).coerceAtLeast(2.0)
-                        val left = 5.dp.toPx()
-                        val right = size.width - 5.dp.toPx()
-                        val top = 10.dp.toPx()
-                        val bottom = size.height - 10.dp.toPx()
-                        fun yFor(value: Double): Float =
-                            bottom - (((value - minTemp) / span).toFloat() * (bottom - top))
-                        val highPoints = visibleDays.mapIndexed { index, day ->
-                            Offset(left + (right - left) * (index + 0.5f) / visibleDays.size, yFor(day.maxTemperature))
-                        }
-                        val lowPoints = visibleDays.mapIndexed { index, day ->
-                            Offset(left + (right - left) * (index + 0.5f) / visibleDays.size, yFor(day.minTemperature))
-                        }
-                        repeat(4) { index ->
-                            val y = top + (bottom - top) * index / 3f
-                            drawLine(Color.White.copy(alpha = 0.13f), Offset(left, y), Offset(right, y), 1.dp.toPx())
-                        }
-                        fun drawSeries(points: List<Offset>, color: Color) {
-                            if (points.size < 2) return
-                            val line = Path().apply {
-                                moveTo(points.first().x, points.first().y)
-                                points.drop(1).forEach { lineTo(it.x, it.y) }
+                    val graphHeight = 136.dp
+                    val graphMin = visibleDays.minOf { it.minTemperature } - 1.0
+                    val graphMax = visibleDays.maxOf { it.maxTemperature } + 1.0
+                    val graphSpan = (graphMax - graphMin).coerceAtLeast(2.0)
+                    val graphTop = 18.dp
+                    val graphBottom = 114.dp
+                    fun labelY(value: Double): androidx.compose.ui.unit.Dp =
+                        graphBottom - (((value - graphMin) / graphSpan).toFloat() * (graphBottom - graphTop))
+
+                    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                        BoxWithConstraints(Modifier.width(contentWidth).height(graphHeight)) {
+                            Canvas(Modifier.fillMaxSize()) {
+                                val left = 5.dp.toPx()
+                                val right = size.width - 5.dp.toPx()
+                                val top = graphTop.toPx()
+                                val bottom = size.height - 22.dp.toPx()
+                                fun yFor(value: Double): Float =
+                                    bottom - (((value - graphMin) / graphSpan).toFloat() * (bottom - top))
+                                val highPoints = visibleDays.mapIndexed { index, day ->
+                                    Offset(left + (right - left) * (index + 0.5f) / visibleDays.size, yFor(day.maxTemperature))
+                                }
+                                val lowPoints = visibleDays.mapIndexed { index, day ->
+                                    Offset(left + (right - left) * (index + 0.5f) / visibleDays.size, yFor(day.minTemperature))
+                                }
+                                repeat(4) { index ->
+                                    val y = top + (bottom - top) * index / 3f
+                                    drawLine(Color.White.copy(alpha = 0.16f), Offset(left, y), Offset(right, y), 1.dp.toPx())
+                                }
+                                fun drawSeries(points: List<Offset>, color: Color) {
+                                    if (points.size < 2) return
+                                    val line = Path().apply {
+                                        moveTo(points.first().x, points.first().y)
+                                        points.drop(1).forEach { lineTo(it.x, it.y) }
+                                    }
+                                    drawPath(line, color, style = Stroke(width = 2.7.dp.toPx(), cap = StrokeCap.Round))
+                                    points.forEach { point ->
+                                        drawCircle(color.copy(alpha = 0.23f), 7.dp.toPx(), point)
+                                        drawCircle(color, 3.dp.toPx(), point)
+                                    }
+                                }
+                                drawSeries(highPoints, Color(0xFFFFD18B))
+                                drawSeries(lowPoints, Color(0xFFB9E4FF))
                             }
-                            drawPath(line, color, style = Stroke(width = 2.7.dp.toPx(), cap = StrokeCap.Round))
-                            points.forEach { point ->
-                                drawCircle(color.copy(alpha = 0.23f), 7.dp.toPx(), point)
-                                drawCircle(color, 3.dp.toPx(), point)
+
+                            Text(
+                                if (temperatureUnit == "f") "°F" else "°C",
+                                color = Color.White.copy(alpha = 0.62f),
+                                fontSize = 9.sp,
+                                modifier = Modifier.align(Alignment.TopStart).padding(start = 5.dp)
+                            )
+
+                            visibleDays.forEachIndexed { index, day ->
+                                val labelX = dayColumnWidth * (index + 0.5f) - 24.dp
+                                Text(
+                                    formattedDecimal(temperatureInUnit(day.maxTemperature, temperatureUnit), 0),
+                                    color = Color(0xFFFFD18B),
+                                    fontSize = 9.sp,
+                                    lineHeight = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    modifier = Modifier.offset(
+                                        x = labelX,
+                                        y = (labelY(day.maxTemperature) - 16.dp).coerceAtLeast(1.dp)
+                                    ).width(48.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF302B25).copy(alpha = 0.94f))
+                                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                                )
+                                Text(
+                                    formattedDecimal(temperatureInUnit(day.minTemperature, temperatureUnit), 0),
+                                    color = Color(0xFFB9E4FF),
+                                    fontSize = 9.sp,
+                                    lineHeight = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    textAlign = TextAlign.Center,
+                                    maxLines = 1,
+                                    modifier = Modifier.offset(
+                                        x = labelX,
+                                        y = (labelY(day.minTemperature) + 4.dp).coerceAtMost(graphHeight - 16.dp)
+                                    ).width(48.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xFF1C2C38).copy(alpha = 0.96f))
+                                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                                )
                             }
                         }
-                        drawSeries(highPoints, Color(0xFFFFD18B))
-                        drawSeries(lowPoints, Color(0xFFB9E4FF))
                     }
                 }
             }
