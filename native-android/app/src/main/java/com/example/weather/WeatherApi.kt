@@ -21,7 +21,7 @@ object WeatherApi {
             "?latitude=${city.latitude}&longitude=${city.longitude}" +
             "&current=temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,wind_speed_10m,pressure_msl,is_day,precipitation,rain,showers" +
             "&hourly=temperature_2m,precipitation_probability,precipitation,weather_code" +
-            "&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset,precipitation_probability_max" +
+            "&daily=weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset,precipitation_probability_max,precipitation_sum,rain_sum,showers_sum,precipitation_hours" +
             "&timezone=auto&forecast_days=7"
 
         // Fetch forecast and air quality concurrently to avoid serial network latency.
@@ -77,6 +77,10 @@ object WeatherApi {
         val uv = dailyJson.optJSONArray("uv_index_max") ?: JSONArray()
         val sunrises = dailyJson.optJSONArray("sunrise") ?: JSONArray()
         val sunsets = dailyJson.optJSONArray("sunset") ?: JSONArray()
+        val precipitationSums = dailyJson.optJSONArray("precipitation_sum") ?: JSONArray()
+        val rainSums = dailyJson.optJSONArray("rain_sum") ?: JSONArray()
+        val showersSums = dailyJson.optJSONArray("showers_sum") ?: JSONArray()
+        val precipitationHours = dailyJson.optJSONArray("precipitation_hours") ?: JSONArray()
         val dailySize = minOf(
             dayTimes.length(), minTemps.length(), maxTemps.length(),
             dayProbabilities.length(), dayCodes.length(), uv.length(), sunrises.length(), sunsets.length()
@@ -90,7 +94,11 @@ object WeatherApi {
                 weatherCode = dayCodes.optInt(index),
                 uvIndex = uv.optDouble(index, 0.0),
                 sunrise = sunrises.optString(index),
-                sunset = sunsets.optString(index)
+                sunset = sunsets.optString(index),
+                precipitationSumMm = precipitationSums.optDouble(index, 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
+                rainSumMm = rainSums.optDouble(index, 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
+                showersSumMm = showersSums.optDouble(index, 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
+                precipitationHours = precipitationHours.optDouble(index, 0.0).let { if (it.isFinite()) it.coerceIn(0.0, 24.0) else 0.0 }
             )
         }
 
