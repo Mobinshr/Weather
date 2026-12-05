@@ -1,6 +1,6 @@
 import unittest
 
-from forecast_validation import aggregate_daily, build_reference, score_pairs
+from forecast_validation import aggregate_daily, build_reference, score_pairs, select_alternatives
 
 
 class ForecastValidationTests(unittest.TestCase):
@@ -62,6 +62,60 @@ class ForecastValidationTests(unittest.TestCase):
         self.assertEqual(metrics["wet_day_precision"], 1.0)
         self.assertEqual(metrics["wet_day_recall"], 1.0)
         self.assertEqual(metrics["wet_day_f1"], 1.0)
+
+    def test_rainfall_recommendation_rejects_f1_regression(self):
+        baseline = {
+            "samples": 180,
+            "temperature_mae_c": 1.5,
+            "precipitation_mae_mm": 2.0,
+            "wet_day_f1": 0.70,
+        }
+        alternative = {
+            "samples": 180,
+            "temperature_mae_c": 1.44,
+            "precipitation_mae_mm": 1.2,
+            "wet_day_f1": 0.60,
+        }
+
+        best_temperature, best_rain = select_alternatives(baseline, [alternative])
+
+        self.assertIsNone(best_temperature)
+        self.assertIsNone(best_rain)
+
+    def test_rainfall_recommendation_accepts_balanced_improvement(self):
+        baseline = {
+            "samples": 180,
+            "temperature_mae_c": 1.5,
+            "precipitation_mae_mm": 2.0,
+            "wet_day_f1": 0.70,
+        }
+        alternative = {
+            "samples": 180,
+            "temperature_mae_c": 1.46,
+            "precipitation_mae_mm": 1.7,
+            "wet_day_f1": 0.69,
+        }
+
+        best_temperature, best_rain = select_alternatives(baseline, [alternative])
+
+        self.assertIsNone(best_temperature)
+        self.assertIs(best_rain, alternative)
+
+    def test_model_recommendation_requires_minimum_sample_count(self):
+        baseline = {
+            "samples": 30,
+            "temperature_mae_c": 1.5,
+            "precipitation_mae_mm": 2.0,
+            "wet_day_f1": 0.70,
+        }
+        alternative = {
+            "samples": 30,
+            "temperature_mae_c": 1.0,
+            "precipitation_mae_mm": 1.0,
+            "wet_day_f1": 0.8,
+        }
+
+        self.assertEqual(select_alternatives(baseline, [alternative]), (None, None))
 
     def test_no_shared_dates_returns_none(self):
         self.assertIsNone(score_pairs({}, {}))
