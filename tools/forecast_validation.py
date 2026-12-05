@@ -146,6 +146,39 @@ def build_reference(
     }
 
 
+def select_alternatives(
+    baseline: dict[str, Any],
+    alternatives: list[dict[str, Any]],
+) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """Select only alternatives with meaningful, balanced gains."""
+    if baseline["samples"] < MIN_SAMPLES_FOR_RECOMMENDATION:
+        return None, None
+
+    temperature_candidates = [
+        row for row in alternatives
+        if row["samples"] >= MIN_SAMPLES_FOR_RECOMMENDATION
+        and row["temperature_mae_c"] <= baseline["temperature_mae_c"] *
+            (1.0 - MIN_TEMPERATURE_IMPROVEMENT_FRACTION)
+    ]
+    best_temperature = min(
+        temperature_candidates, key=lambda row: row["temperature_mae_c"]
+    ) if temperature_candidates else None
+
+    # Rainfall quantity and wet-day detection are complementary. Do not
+    # recommend a model that lowers MAE by missing substantially more wet days.
+    precipitation_candidates = [
+        row for row in alternatives
+        if row["samples"] >= MIN_SAMPLES_FOR_RECOMMENDATION
+        and row["precipitation_mae_mm"] <= baseline["precipitation_mae_mm"] *
+            (1.0 - MIN_PRECIPITATION_IMPROVEMENT_FRACTION)
+        and row["wet_day_f1"] >= baseline["wet_day_f1"] - MAX_WET_DAY_F1_DROP
+    ]
+    best_rain = min(
+        precipitation_candidates, key=lambda row: row["precipitation_mae_mm"]
+    ) if precipitation_candidates else None
+    return best_temperature, best_rain
+
+
 def score_pairs(
     forecast: dict[str, dict[str, float]],
     reference: dict[str, dict[str, float]],
