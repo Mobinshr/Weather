@@ -38,7 +38,7 @@ jobs:
       - name: Test validation calculations
         run: python -m unittest discover -s tools -p 'test_forecast_validation.py' -v
       - name: Compare archived forecasts against ERA5-Land
-        run: python tools/forecast_validation.py --days 60 --output reports/piranshahr-forecast-accuracy.json
+        run: python tools/forecast_validation.py --days 180 --output reports/piranshahr-forecast-accuracy.json
       - name: Upload accuracy report
         uses: actions/upload-artifact@v4
         with:
