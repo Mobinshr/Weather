@@ -1,6 +1,6 @@
 import unittest
 
-from forecast_validation import aggregate_daily, score_pairs
+from forecast_validation import aggregate_daily, build_reference, score_pairs
 
 
 class ForecastValidationTests(unittest.TestCase):
@@ -21,6 +21,25 @@ class ForecastValidationTests(unittest.TestCase):
         times = [f"2026-12-01T{hour:02d}:00" for hour in range(10)]
         result = aggregate_daily(times, [5.0] * 10, [0.0] * 10)
         self.assertEqual(result, {})
+
+
+    def test_reference_joins_era5_land_temperature_and_era5_precipitation(self):
+        times = [f"2026-12-01T{hour:02d}:00" for hour in range(24)]
+        temperature_hourly = {
+            "time": times,
+            "temperature_2m": list(range(24)),
+        }
+        precipitation_hourly = {
+            "time": times,
+            "precipitation": [0.25] * 24,
+        }
+
+        reference = build_reference(temperature_hourly, precipitation_hourly)
+
+        self.assertEqual(set(reference), {"2026-12-01"})
+        self.assertEqual(reference["2026-12-01"]["tmax"], 23.0)
+        self.assertEqual(reference["2026-12-01"]["tmin"], 0.0)
+        self.assertAlmostEqual(reference["2026-12-01"]["precipitation_mm"], 6.0)
 
     def test_scores_calculate_temperature_and_rain_metrics(self):
         forecast = {
