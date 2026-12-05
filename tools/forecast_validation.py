@@ -1,0 +1,360 @@
+#!/usr/bin/env python3
+"""Back-test forecast lead-time skill for Piranshahr against ERA5-Land.
+
+ERA5-Land is a gridded reanalysis reference, not a direct station observation.
+This report must not be described as station-verified forecast accuracy.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import os
+import statistics
+import sys
+from collections import defaultdict
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from typing import Any
+from urllib.error import HTTPError, URLError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from zoneinfo import ZoneInfo
+
+LATITUDE = 36.6959
+LONGITUDE = 45.1413
+TIMEZONE = "Asia/Tehran"
+LOCAL_TZ = ZoneInfo(TIMEZONE)
+PREVIOUS_RUNS_URL = "https://previous-runs-api.open-meteo.com/v1/forecast"
+ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive"
+MODEL_CANDIDATES = (
+    "best_match",
+    "ecmwf_ifs025",
+    "ncep_gfs_global",
+    "icon_global",
+    "meteofrance_arpege_world",
+)
+LEADS = range(1, 8)
+WET_THRESHOLD_MM = 0.1
+MIN_HOURLY_COVERAGE = 18
+MIN_SAMPLES_FOR_RECOMMENDATION = 25
+
+
+def fetch_json(base_url: str, params: dict[str, str]) -> dict[str, Any]:
+    url = base_url + "?" + urlencode(params)
+    request = Request(url, headers={"Accept": "application/json", "User-Agent": "QandilForecastValidation/1.0"})
+    try:
+        with urlopen(request, timeout=45) as response:
+            payload = response.read(8 * 1024 * 1024 + 1)
+    except (HTTPError, URLError, TimeoutError) as error:
+        raise RuntimeError(f"API request failed ({base_url}): {error}") from error
+    if len(payload) > 8 * 1024 * 1024:
+        raise RuntimeError("API response exceeded the 8 MiB safety limit")
+    try:
+        data = json.loads(payload.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as error:
+        raise RuntimeError(f"API returned invalid JSON: {error}") from error
+    if not isinstance(data, dict):
+        raise RuntimeError("API response was not a JSON object")
+    if "error" in data:
+        raise RuntimeError(str(data.get("reason") or data.get("error")))
+    return data
+
+
+def _number(value: Any) -> float | None:
+    if value is None or isinstance(value, bool):
+        return None
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return None
+    return number if math.isfinite(number) else None
+
+
+def aggregate_daily(
+    times: list[Any],
+    temperatures: list[Any],
+    precipitation: list[Any],
+    min_coverage: int = MIN_HOURLY_COVERAGE,
+) -> dict[str, dict[str, float]]:
+    """Aggregate valid hourly values into local-calendar-day verification rows."""
+    grouped: dict[str, dict[str, list[float]]] = defaultdict(lambda: {"temperature": [], "precipitation": []})
+    for index, raw_time in enumerate(times):
+        if not isinstance(raw_time, str) or len(raw_time) < 10:
+            continue
+        day = raw_time[:10]
+        temp = _number(temperatures[index]) if index < len(temperatures) else None
+        rain = _number(precipitation[index]) if index < len(precipitation) else None
+        if temp is not None:
+            grouped[day]["temperature"].append(temp)
+        if rain is not None:
+            grouped[day]["precipitation"].append(max(0.0, rain))
+
+    result: dict[str, dict[str, float]] = {}
+    for day, values in grouped.items():
+        temps = values["temperature"]
+        rain = values["precipitation"]
+        if len(temps) < min_coverage or len(rain) < min_coverage:
+            continue
+        result[day] = {
+            "tmax": max(temps),
+            "tmin": min(temps),
+            "precipitation_mm": sum(rain),
+        }
+    return result
+
+
+def score_pairs(
+    forecast: dict[str, dict[str, float]],
+    reference: dict[str, dict[str, float]],
+) -> dict[str, float | int] | None:
+    shared_days = sorted(set(forecast).intersection(reference))
+    if not shared_days:
+        return None
+
+    max_errors: list[float] = []
+    min_errors: list[float] = []
+    rain_errors: list[float] = []
+    hits = false_alarms = misses = 0
+
+    for day in shared_days:
+        predicted = forecast[day]
+        observed = reference[day]
+        max_errors.append(predicted["tmax"] - observed["tmax"])
+        min_errors.append(predicted["tmin"] - observed["tmin"])
+        rain_errors.append(predicted["precipitation_mm"] - observed["precipitation_mm"])
+
+        predicted_wet = predicted["precipitation_mm"] >= WET_THRESHOLD_MM
+        observed_wet = observed["precipitation_mm"] >= WET_THRESHOLD_MM
+        if predicted_wet and observed_wet:
+            hits += 1
+        elif predicted_wet and not observed_wet:
+            false_alarms += 1
+        elif not predicted_wet and observed_wet:
+            misses += 1
+
+    precision = hits / (hits + false_alarms) if hits + false_alarms else 0.0
+    recall = hits / (hits + misses) if hits + misses else 0.0
+    f1 = (2 * precision * recall / (precision + recall)) if precision + recall else 0.0
+    max_mae = statistics.fmean(abs(value) for value in max_errors)
+    min_mae = statistics.fmean(abs(value) for value in min_errors)
+    return {
+        "samples": len(shared_days),
+        "temperature_max_mae_c": round(max_mae, 3),
+        "temperature_min_mae_c": round(min_mae, 3),
+        "temperature_mae_c": round((max_mae + min_mae) / 2, 3),
+        "temperature_max_bias_c": round(statistics.fmean(max_errors), 3),
+        "temperature_min_bias_c": round(statistics.fmean(min_errors), 3),
+        "precipitation_mae_mm": round(statistics.fmean(abs(value) for value in rain_errors), 3),
+        "wet_day_precision": round(precision, 3),
+        "wet_day_recall": round(recall, 3),
+        "wet_day_f1": round(f1, 3),
+        "wet_day_hits": hits,
+        "wet_day_false_alarms": false_alarms,
+        "wet_day_misses": misses,
+    }
+
+
+def _hourly_payload(data: dict[str, Any]) -> dict[str, Any]:
+    hourly = data.get("hourly")
+    if not isinstance(hourly, dict):
+        raise RuntimeError("API response has no hourly data")
+    times = hourly.get("time")
+    if not isinstance(times, list) or not times:
+        raise RuntimeError("API returned an empty hourly time series")
+    return hourly
+
+
+def build_report(days: int = 60) -> dict[str, Any]:
+    if days < 30 or days > 90:
+        raise ValueError("days must be between 30 and 90")
+
+    today = datetime.now(LOCAL_TZ).date()
+    # Leave a three-day buffer for the reanalysis archive to settle.
+    end_day = today - timedelta(days=3)
+    start_day = end_day - timedelta(days=days - 1)
+    start_text, end_text = start_day.isoformat(), end_day.isoformat()
+
+    archive = fetch_json(
+        ARCHIVE_URL,
+        {
+            "latitude": str(LATITUDE),
+            "longitude": str(LONGITUDE),
+            "start_date": start_text,
+            "end_date": end_text,
+            "hourly": "temperature_2m,precipitation",
+            "timezone": TIMEZONE,
+            "models": "era5_land",
+            "cell_selection": "land",
+        },
+    )
+    actual_hourly = _hourly_payload(archive)
+    reference = aggregate_daily(
+        actual_hourly["time"],
+        actual_hourly.get("temperature_2m", []),
+        actual_hourly.get("precipitation", []),
+    )
+    if not reference:
+        raise RuntimeError("ERA5-Land returned no complete reference days for the selected period")
+
+    results: list[dict[str, Any]] = []
+    skipped_models: list[dict[str, str]] = []
+    variables = ",".join(
+        variable
+        for lead in LEADS
+        for variable in (f"temperature_2m_previous_day{lead}", f"precipitation_previous_day{lead}")
+    )
+
+    for model in MODEL_CANDIDATES:
+        try:
+            data = fetch_json(
+                PREVIOUS_RUNS_URL,
+                {
+                    "latitude": str(LATITUDE),
+                    "longitude": str(LONGITUDE),
+                    "start_date": start_text,
+                    "end_date": end_text,
+                    "hourly": variables,
+                    "timezone": TIMEZONE,
+                    "models": model,
+                    "cell_selection": "land",
+                },
+            )
+            hourly = _hourly_payload(data)
+            for lead in LEADS:
+                forecast = aggregate_daily(
+                    hourly["time"],
+                    hourly.get(f"temperature_2m_previous_day{lead}", []),
+                    hourly.get(f"precipitation_previous_day{lead}", []),
+                )
+                metrics = score_pairs(forecast, reference)
+                if metrics is None:
+                    continue
+                results.append({"model": model, "lead_days": lead, **metrics})
+        except Exception as error:  # one unavailable model must not hide all other comparisons
+            skipped_models.append({"model": model, "reason": str(error)[:350]})
+
+    baseline = [row for row in results if row["model"] == "best_match"]
+    if not baseline:
+        raise RuntimeError("No valid Best Match baseline was returned; refusing to produce an empty accuracy report")
+
+    recommendations: list[dict[str, Any]] = []
+    for lead in LEADS:
+        base = next((row for row in baseline if row["lead_days"] == lead), None)
+        if not base or base["samples"] < MIN_SAMPLES_FOR_RECOMMENDATION:
+            continue
+        alternatives = [
+            row for row in results
+            if row["lead_days"] == lead
+            and row["model"] != "best_match"
+            and row["samples"] >= MIN_SAMPLES_FOR_RECOMMENDATION
+        ]
+        if not alternatives:
+            continue
+        best_temperature = min(alternatives, key=lambda row: row["temperature_mae_c"])
+        best_rain = min(alternatives, key=lambda row: row["precipitation_mae_mm"])
+        recommendations.append({
+            "lead_days": lead,
+            "best_match_temperature_mae_c": base["temperature_mae_c"],
+            "best_alternative_temperature_model": best_temperature["model"],
+            "best_alternative_temperature_mae_c": best_temperature["temperature_mae_c"],
+            "temperature_improvement_percent": round(
+                (base["temperature_mae_c"] - best_temperature["temperature_mae_c"])
+                / max(base["temperature_mae_c"], 0.001) * 100, 1
+            ),
+            "best_match_precipitation_mae_mm": base["precipitation_mae_mm"],
+            "best_alternative_precipitation_model": best_rain["model"],
+            "best_alternative_precipitation_mae_mm": best_rain["precipitation_mae_mm"],
+            "precipitation_improvement_percent": round(
+                (base["precipitation_mae_mm"] - best_rain["precipitation_mae_mm"])
+                / max(base["precipitation_mae_mm"], 0.001) * 100, 1
+            ),
+            "automatic_model_switch": False,
+        })
+
+    return {
+        "generated_at": datetime.now(LOCAL_TZ).isoformat(),
+        "location": {
+            "name": "Piranshahr",
+            "country": "Iran",
+            "latitude": LATITUDE,
+            "longitude": LONGITUDE,
+            "timezone": TIMEZONE,
+        },
+        "period": {"start": start_text, "end": end_text, "days_requested": days},
+        "reference": {
+            "name": "ERA5-Land",
+            "type": "gridded_reanalysis",
+            "is_station_observation": False,
+            "note": (
+                "ERA5-Land is a model-based reanalysis reference, not direct observations from "
+                "Piranshahr WMO station 40724. Metrics show agreement with this reference only."
+            ),
+            "url": "https://archive-api.open-meteo.com/v1/archive",
+        },
+        "forecast_source": {
+            "name": "Open-Meteo Previous Runs API",
+            "url": PREVIOUS_RUNS_URL,
+            "lead_time_definition": "previous_dayN is the forecast issued N days before the valid hour",
+        },
+        "sampled_reference_days": len(reference),
+        "metrics": sorted(results, key=lambda row: (row["lead_days"], row["model"])),
+        "recommendations": recommendations,
+        "automatic_model_switch": False,
+        "skipped_models": skipped_models,
+    }
+
+
+def render_summary(report: dict[str, Any]) -> str:
+    rows = report["metrics"]
+    lines = [
+        "## Piranshahr forecast skill check",
+        "",
+        f"Reference window: {report['period']['start']} to {report['period']['end']}",
+        f"Reference days: {report['sampled_reference_days']} (ERA5-Land reanalysis; not station observations)",
+        "",
+        "| Lead | Model | Samples | Temp MAE | Tmax MAE | Tmin MAE | Precip MAE | Wet-day F1 |",
+        "|---:|---|---:|---:|---:|---:|---:|---:|",
+    ]
+    for row in rows:
+        lines.append(
+            f"| {row['lead_days']}d | {row['model']} | {row['samples']} | "
+            f"{row['temperature_mae_c']:.2f}°C | {row['temperature_max_mae_c']:.2f}°C | "
+            f"{row['temperature_min_mae_c']:.2f}°C | {row['precipitation_mae_mm']:.2f}mm | "
+            f"{row['wet_day_f1']:.2f} |"
+        )
+    if report["skipped_models"]:
+        lines.extend(["", "Unavailable models:"])
+        lines.extend(f"- {item['model']}: {item['reason']}" for item in report["skipped_models"])
+    lines.extend([
+        "",
+        "**Important:** this is a model-to-reanalysis comparison. It is not a claim of verified accuracy against station observations.",
+        "No model is automatically selected from this report.",
+    ])
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--days", type=int, default=60, help="back-test window (30–90 days)")
+    parser.add_argument("--output", type=Path, default=Path("forecast-accuracy.json"))
+    args = parser.parse_args()
+
+    report = build_report(args.days)
+    args.output.parent.mkdir(parents=True, exist_ok=True)
+    args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    summary = render_summary(report)
+    print(summary)
+    summary_path = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_path:
+        with open(summary_path, "a", encoding="utf-8") as stream:
+            stream.write(summary)
+    return 0
+
+
+if __name__ == "__main__":
+    try:
+        raise SystemExit(main())
+    except Exception as error:
+        print(f"Forecast validation failed: {error}", file=sys.stderr)
+        raise SystemExit(1)
