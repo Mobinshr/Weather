@@ -337,26 +337,7 @@ def build_report(days: int = 180) -> dict[str, Any]:
         if not alternatives:
             continue
 
-        temperature_candidates = [
-            row for row in alternatives
-            if row["temperature_mae_c"] <= base["temperature_mae_c"] *
-                (1.0 - MIN_TEMPERATURE_IMPROVEMENT_FRACTION)
-        ]
-        best_temperature = min(
-            temperature_candidates, key=lambda row: row["temperature_mae_c"]
-        ) if temperature_candidates else None
-
-        # Rainfall quantity and wet-day detection are complementary. Do not
-        # recommend a model that lowers MAE by missing substantially more wet days.
-        precipitation_candidates = [
-            row for row in alternatives
-            if row["precipitation_mae_mm"] <= base["precipitation_mae_mm"] *
-                (1.0 - MIN_PRECIPITATION_IMPROVEMENT_FRACTION)
-            and row["wet_day_f1"] >= base["wet_day_f1"] - MAX_WET_DAY_F1_DROP
-        ]
-        best_rain = min(
-            precipitation_candidates, key=lambda row: row["precipitation_mae_mm"]
-        ) if precipitation_candidates else None
+        best_temperature, best_rain = select_alternatives(base, alternatives)
 
         recommendations.append({
             "lead_days": lead,
