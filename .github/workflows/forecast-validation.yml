@@ -1,0 +1,42 @@
+name: Piranshahr Forecast Accuracy Check
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/forecast_validation.py'
+      - 'tools/test_forecast_validation.py'
+      - '.github/workflows/forecast-validation.yml'
+  schedule:
+    - cron: '20 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: piranshahr-forecast-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Test validation calculations
+        run: python -m unittest discover -s tools -p 'test_forecast_validation.py' -v
+      - name: Compare archived forecasts against ERA5-Land
+        run: python tools/forecast_validation.py --days 60 --output reports/piranshahr-forecast-accuracy.json
+      - name: Upload accuracy report
+        uses: actions/upload-artifact@v4
+        with:
+          name: piranshahr-forecast-accuracy
+          path: reports/piranshahr-forecast-accuracy.json
+          if-no-files-found: error
+          retention-days: 90
