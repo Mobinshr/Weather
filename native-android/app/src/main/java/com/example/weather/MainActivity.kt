@@ -2171,8 +2171,14 @@ private fun LiveDataStatusBar(
         Column(
             Modifier.weight(1f).padding(horizontal = 9.dp, vertical = 2.dp)
         ) {
+            val liveStatus = when {
+                loading -> "در حال همگام‌سازی داده‌ها"
+                !online && hasData -> "نمایش اطلاعات ذخیره‌شده · آفلاین"
+                !online -> "آفلاین · دریافت داده ممکن نیست"
+                else -> status
+            }
             Text(
-                if (loading) "در حال همگام‌سازی داده‌ها" else status,
+                liveStatus,
                 color = Color.White.copy(alpha = .94f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
