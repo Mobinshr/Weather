@@ -1765,56 +1765,146 @@ private fun SunPathCard(data: WeatherSnapshot) {
             } else 0.5f
 
             BoxWithConstraints(Modifier.fillMaxWidth().height(112.dp)) {
-                val left = 18.dp
-                val right = maxWidth - 18.dp
-                val baseline = 88.dp
-                val arcHeight = 62.dp
-                val sunX = left + (right - left) * progress - 12.dp
-                val sunY = baseline - arcHeight * kotlin.math.sin(Math.PI * progress).toFloat() - 13.dp
+                val left = 22.dp
+                val right = maxWidth - 22.dp
+                val baseline = 90.dp
+                val arcHeight = 61.dp
+                val sunX = left + (right - left) * progress - 15.dp
+                val sunY = baseline - arcHeight * kotlin.math.sin(Math.PI * progress).toFloat() - 15.dp
 
                 Canvas(Modifier.fillMaxSize()) {
                     val startX = left.toPx()
                     val endX = right.toPx()
                     val baseY = baseline.toPx()
                     val arc = arcHeight.toPx()
+
                     fun pointAt(t: Float): Offset {
                         val x = startX + (endX - startX) * t
                         val y = baseY - kotlin.math.sin(Math.PI * t).toFloat() * arc
                         return Offset(x, y)
                     }
-                    var previous = pointAt(0f)
-                    for (step in 1..72) {
-                        val next = pointAt(step / 72f)
-                        val color = if (step <= (progress * 72f).roundToInt()) {
-                            Color(0xFFFFD18B)
-                        } else {
-                            Color.White.copy(alpha = 0.22f)
+
+                    val fullArc = Path().apply {
+                        val first = pointAt(0f)
+                        moveTo(first.x, first.y)
+                        for (step in 1..96) {
+                            val point = pointAt(step / 96f)
+                            lineTo(point.x, point.y)
                         }
-                        drawLine(color, previous, next, 2.5.dp.toPx(), cap = StrokeCap.Round)
-                        previous = next
                     }
+
+                    val progressArc = Path().apply {
+                        val first = pointAt(0f)
+                        moveTo(first.x, first.y)
+                        val lastStep = (progress * 96f).roundToInt().coerceIn(0, 96)
+                        for (step in 1..lastStep) {
+                            val point = pointAt(step / 96f)
+                            lineTo(point.x, point.y)
+                        }
+                    }
+
+                    // A soft, continuous track replaces the old segmented line.
+                    drawPath(
+                        path = fullArc,
+                        color = Color.White.copy(alpha = 0.10f),
+                        style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                    drawPath(
+                        path = fullArc,
+                        color = Color.White.copy(alpha = 0.18f),
+                        style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round)
+                    )
+
+                    if (progress > 0f) {
+                        drawPath(
+                            path = progressArc,
+                            color = Color(0xFFFFC16F).copy(alpha = 0.20f),
+                            style = Stroke(width = 13.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                        drawPath(
+                            path = progressArc,
+                            brush = Brush.linearGradient(
+                                colors = listOf(
+                                    Color(0xFFFFD99A),
+                                    Color(0xFFFFBD68),
+                                    Color(0xFFFF936F)
+                                ),
+                                start = Offset(startX, baseY),
+                                end = Offset(endX, baseY)
+                            ),
+                            style = Stroke(width = 4.dp.toPx(), cap = StrokeCap.Round)
+                        )
+                    }
+
+                    val sunrisePoint = pointAt(0f)
+                    val sunsetPoint = pointAt(1f)
+                    drawCircle(Color(0xFF344252), 5.dp.toPx(), sunrisePoint)
+                    drawCircle(Color(0xFFFFD18B), 2.5.dp.toPx(), sunrisePoint)
+                    drawCircle(Color(0xFF344252), 5.dp.toPx(), sunsetPoint)
+                    drawCircle(Color(0xFFFF9C75), 2.5.dp.toPx(), sunsetPoint)
+
                     val currentPoint = pointAt(progress)
-                    drawCircle(Color(0xFFFFD18B).copy(alpha = 0.18f), 17.dp.toPx(), currentPoint)
-                    drawCircle(Color(0xFFFFD18B).copy(alpha = 0.32f), 11.dp.toPx(), currentPoint)
+                    drawCircle(Color(0xFFFFC16F).copy(alpha = 0.16f), 19.dp.toPx(), currentPoint)
+                    drawCircle(Color(0xFFFFD18B).copy(alpha = 0.22f), 11.dp.toPx(), currentPoint)
                 }
-                Text(
-                    "☀️",
-                    fontSize = 23.sp,
-                    modifier = Modifier.offset(x = sunX, y = sunY)
-                )
+
+                Box(
+                    modifier = Modifier
+                        .offset(x = sunX, y = sunY)
+                        .size(30.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF354352))
+                        .border(1.dp, Color(0xFFFFD18B).copy(alpha = 0.90f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text("☀️", fontSize = 17.sp)
+                }
             }
+
             Row(
-                Modifier.fillMaxWidth().padding(top = 0.dp),
+                Modifier.fillMaxWidth().padding(top = 1.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Column(horizontalAlignment = Alignment.Start) {
-                    Text("طلوع خورشید", color = Color.White.copy(alpha = 0.66f), fontSize = 10.sp)
-                    Text(formatTime(today.sunrise), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Box(
+                            Modifier.size(6.dp).clip(CircleShape)
+                                .background(Color(0xFFFFD18B))
+                        )
+                        Text(
+                            "طلوع خورشید",
+                            modifier = Modifier.padding(start = 5.dp),
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 10.sp
+                        )
+                    }
+                    Text(
+                        formatTime(today.sunrise),
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
                 Column(horizontalAlignment = Alignment.End) {
-                    Text("غروب خورشید", color = Color.White.copy(alpha = 0.66f), fontSize = 10.sp)
-                    Text(formatTime(today.sunset), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "غروب خورشید",
+                            modifier = Modifier.padding(end = 5.dp),
+                            color = Color.White.copy(alpha = 0.72f),
+                            fontSize = 10.sp
+                        )
+                        Box(
+                            Modifier.size(6.dp).clip(CircleShape)
+                                .background(Color(0xFFFF9C75))
+                        )
+                    }
+                    Text(
+                        formatTime(today.sunset),
+                        color = Color.White,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
         }
