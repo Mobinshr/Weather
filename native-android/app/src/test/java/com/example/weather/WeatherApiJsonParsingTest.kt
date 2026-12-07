@@ -20,7 +20,7 @@ class WeatherApiJsonParsingTest {
 
     @Test
     fun finiteDoubleAtRejectsNonFiniteValues() {
-        val values = JSONArray().put(Double.NaN).put(Double.POSITIVE_INFINITY)
+        val values = JSONArray().put("NaN").put("Infinity")
         assertNull(values.finiteDoubleAt(0))
         assertNull(values.finiteDoubleAt(1))
     }
