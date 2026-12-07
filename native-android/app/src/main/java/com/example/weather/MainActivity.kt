@@ -297,26 +297,42 @@ private fun QandilWeatherApp() {
 
     LaunchedEffect(Unit) {
         if (notificationsEnabled) scheduleRainMonitoring(context)
+        var connectivityTicks = 0
+        var wasOnline = hasInternet(context)
+        isOnline = wasOnline
         while (true) {
             clock = System.currentTimeMillis()
-            delay(60_000)
+            if (connectivityTicks % 5 == 0) {
+                val currentlyOnline = hasInternet(context)
+                isOnline = currentlyOnline
+                if (currentlyOnline && !wasOnline && !loading) {
+                    status = "اتصال برقرار شد؛ در حال دریافت داده‌های تازه…"
+                    refreshKey++
+                }
+                wasOnline = currentlyOnline
+            }
+            delay(1_000)
+            connectivityTicks++
         }
     }
 
     LaunchedEffect(city.cacheKey, refreshKey) {
         nextRefreshAt = System.currentTimeMillis() + refreshIntervalMs
         loading = true
+        status = if (weather == null) "در حال دریافت اطلاعات…" else "در حال تازه‌سازی اطلاعات…"
         error = null
         isOnline = hasInternet(context)
         repository.saveCity(city)
         try {
             val loaded = repository.loadWeather(city, forceRefresh = refreshKey > 0)
             weather = loaded
-            val age = System.currentTimeMillis() - loaded.fetchedAt
+            val age = (System.currentTimeMillis() - loaded.fetchedAt).coerceAtLeast(0L)
+            val networkAvailable = hasInternet(context)
+            isOnline = networkAvailable
             status = when {
-                !hasInternet(context) -> "نمایش اطلاعات ذخیره‌شده · آفلاین"
-                age > refreshIntervalMs -> "نمایش آخرین اطلاعات ذخیره‌شده"
-                else -> "آخرین دریافت: " + formatClock(Date(loaded.fetchedAt))
+                !networkAvailable -> "نمایش اطلاعات ذخیره‌شده · آفلاین"
+                age > refreshIntervalMs -> "داده تازه دریافت نشد؛ نمایش آخرین اطلاعات ذخیره‌شده"
+                else -> "داده‌ها به‌روز هستند"
             }
             if (notificationsEnabled) sendRainNotifications(context, loaded)
         } catch (exception: Exception) {
@@ -564,6 +580,15 @@ private fun QandilWeatherApp() {
                     .padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 16.dp)
             ) {
                 MenuLauncher(onClick = { menuVisible = true })
+                LiveDataStatusBar(
+                    online = isOnline,
+                    loading = loading,
+                    status = status,
+                    fetchedAt = data?.fetchedAt ?: weather?.fetchedAt ?: 0L,
+                    remainingMs = remainingMs,
+                    hasData = data != null,
+                    onRefresh = { refreshKey++ }
+                )
 
                 when {
                     data != null -> {
@@ -592,7 +617,12 @@ private fun QandilWeatherApp() {
                         }
                         if (personalization["showPrecipitationChart"] != false) {
                             WeatherSectionDivider()
-                            PrecipitationChart(data.next24Hours(), precipitationUnit = precipitationUnit)
+                            PrecipitationChart(
+                                hours = data.next24Hours(),
+                                precipitationUnit = precipitationUnit,
+                                currentPrecipitationMm = data.currentPrecipitationMm,
+                                currentPrecipitationIntervalSeconds = data.currentPrecipitationIntervalSeconds
+                            )
                         }
                         if (personalization["showSunPath"] != false) {
                             WeatherSectionDivider()
@@ -600,11 +630,6 @@ private fun QandilWeatherApp() {
                         }
                         WeatherSectionDivider()
                         FooterInfo(
-                            status = status,
-                            online = isOnline,
-                            fetchedAt = data.fetchedAt,
-                            remainingMs = remainingMs,
-                            showStatus = true,
                             showSource = true,
                             showBrand = true,
                             showVersion = true
@@ -1452,20 +1477,26 @@ private fun TemperatureChart(hours: List<HourForecast>, temperatureUnit: String 
 }
 
 @Composable
-private fun PrecipitationChart(hours: List<HourForecast>, precipitationUnit: String = "mm") {
-    WeatherCard("🌧️ بارش در ۲۴ ساعت آینده") {
+private fun PrecipitationChart(
+    hours: List<HourForecast>,
+    precipitationUnit: String = "mm",
+    currentPrecipitationMm: Double? = null,
+    currentPrecipitationIntervalSeconds: Int? = null
+) {
+    WeatherCard("🌧️ بارش زنده و پیش‌بینی ۲۴ ساعت") {
         if (hours.isEmpty()) {
             Text("اطلاعات مقدار بارش در دسترس نیست", color = Color.White)
         } else {
             val totalRain = hours.sumOf { it.precipitationMm.coerceAtLeast(0.0) }
             val peakHour = hours.maxByOrNull { it.precipitationMm }
             val peakAmount = peakHour?.precipitationMm?.coerceAtLeast(0.0) ?: 0.0
-            val peakIndex = hours.indexOf(peakHour)
             val maxAmount = peakAmount.coerceAtLeast(0.1)
+            val intervalMinutes = currentPrecipitationIntervalSeconds
+                ?.div(60)?.coerceAtLeast(1)
 
             Text(
-                if (totalRain >= 0.1) "مقدار بارش پیش‌بینی‌شده برای هر ساعت"
-                else faTime("در ۲۴ ساعت آینده بارش قابل‌توجهی پیش‌بینی نمی‌شود"),
+                if (totalRain >= 0.1) "مقدار و احتمال بارش برای ساعت‌های آینده"
+                else "در ۲۴ ساعت آینده بارش قابل‌توجهی پیش‌بینی نمی‌شود",
                 color = Color.White.copy(alpha = .88f),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.Medium
@@ -1473,67 +1504,125 @@ private fun PrecipitationChart(hours: List<HourForecast>, precipitationUnit: Str
 
             Row(
                 Modifier.fillMaxWidth().padding(top = 9.dp),
-                horizontalArrangement = Arrangement.spacedBy(9.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
-                Column(
-                    Modifier.weight(1f).padding(vertical = 4.dp)
-                ) {
-                    Text(faTime("مجموع ۲۴ ساعت"), color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
+                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                    Text("بارش در بازه اخیر", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(formatPrecipitationValue(totalRain, precipitationUnit), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(if (precipitationUnit == "in") " in" else " mm", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+                        Text(
+                            currentPrecipitationMm?.let { formatPrecipitationValue(it, precipitationUnit) } ?: "—",
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (precipitationUnit == "in") " in" else " mm",
+                            color = Color.White.copy(alpha = .82f),
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(start = 3.dp, bottom = 2.dp)
+                        )
                     }
-                    Text("بارش تجمعی", color = Color.White.copy(alpha = .64f), fontSize = 10.sp)
+                    Text(
+                        intervalMinutes?.let { "در $it دقیقه گذشته" } ?: "بازه اخیر سرویس",
+                        color = Color.White.copy(alpha = .64f),
+                        fontSize = 9.sp,
+                        maxLines = 1
+                    )
                 }
-                Column(
-                    Modifier.weight(1f).padding(vertical = 4.dp)
-                ) {
+                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+                    Text("مجموع پیش‌بینی ۲۴ ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text(
+                            formatPrecipitationValue(totalRain, precipitationUnit),
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (precipitationUnit == "in") " in" else " mm",
+                            color = Color.White.copy(alpha = .82f),
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(start = 3.dp, bottom = 2.dp)
+                        )
+                    }
+                    Text("بارش تجمعی", color = Color.White.copy(alpha = .64f), fontSize = 9.sp)
+                }
+                Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
                     Text("بیشترین در یک ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
-                        Text(formatPrecipitationValue(peakAmount, precipitationUnit), color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold)
-                        Text(if (precipitationUnit == "in") " in" else " mm", color = Color.White.copy(alpha = .82f), fontSize = 11.sp, modifier = Modifier.padding(start = 4.dp, bottom = 3.dp))
+                        Text(
+                            formatPrecipitationValue(peakAmount, precipitationUnit),
+                            color = Color.White,
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            if (precipitationUnit == "in") " in" else " mm",
+                            color = Color.White.copy(alpha = .82f),
+                            fontSize = 10.sp,
+                            modifier = Modifier.padding(start = 3.dp, bottom = 2.dp)
+                        )
                     }
                     Text(
                         if (peakAmount >= 0.1 && peakHour != null) "ساعت " + formatTime(peakHour.time) else "بدون بارش",
                         color = Color.White.copy(alpha = .64f),
-                        fontSize = 10.sp
+                        fontSize = 9.sp,
+                        maxLines = 1
                     )
                 }
             }
 
             Spacer(Modifier.height(10.dp))
-            Text(if (precipitationUnit == "in") "مقدار بارش در هر ساعت · اینچ" else "مقدار بارش در هر ساعت · میلی‌متر", color = Color.White.copy(alpha = .72f), fontSize = 11.sp)
-            Spacer(Modifier.height(7.dp))
+            Text(
+                if (precipitationUnit == "in") "مقدار بارش در هر ساعت · اینچ" else "مقدار بارش در هر ساعت · میلی‌متر",
+                color = Color.White.copy(alpha = .78f),
+                fontSize = 11.sp
+            )
+            Row(
+                Modifier.fillMaxWidth().padding(top = 5.dp, bottom = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFF54C5F5)))
+                Text(" مقدار بارش", color = Color.White.copy(alpha = .68f), fontSize = 9.sp)
+                Spacer(Modifier.width(13.dp))
+                Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFFFCF78)))
+                Text(" احتمال بارش", color = Color.White.copy(alpha = .68f), fontSize = 9.sp)
+            }
             Row(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 hours.forEachIndexed { index, hour ->
                     val amount = hour.precipitationMm.coerceAtLeast(0.0)
                     val barFraction = if (amount <= 0.0) 0f
                         else (0.10 + 0.90 * (amount / maxAmount)).toFloat().coerceIn(0.10f, 1f)
+                    val probability = hour.rainProbability.coerceIn(0, 100)
                     Column(
-                        Modifier.width(61.dp).padding(horizontal = 5.dp, vertical = 8.dp),
+                        Modifier.width(62.dp).padding(horizontal = 4.dp, vertical = 7.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
                             formatPrecipitationValue(amount, precipitationUnit),
                             color = if (amount >= 0.1) Color(0xFFCCF1FF) else Color.White.copy(alpha = .65f),
-                            fontSize = 12.sp,
+                            fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(if (precipitationUnit == "in") "in" else "mm", color = Color.White.copy(alpha = .55f), fontSize = 9.sp)
-                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            if (precipitationUnit == "in") "in" else "mm",
+                            color = Color.White.copy(alpha = .52f),
+                            fontSize = 8.sp
+                        )
+                        Spacer(Modifier.height(5.dp))
                         Box(
-                            Modifier.width(31.dp).height(56.dp)
-                                .clip(RoundedCornerShape(10.dp))
+                            Modifier.width(30.dp).height(50.dp)
+                                .clip(RoundedCornerShape(9.dp))
                                 .background(Color.White.copy(alpha = .10f)),
                             contentAlignment = Alignment.BottomCenter
                         ) {
                             if (barFraction > 0f) {
                                 Box(
                                     Modifier.fillMaxWidth().fillMaxHeight(barFraction)
-                                        .clip(RoundedCornerShape(10.dp))
+                                        .clip(RoundedCornerShape(9.dp))
                                         .background(
                                             Brush.verticalGradient(
                                                 listOf(Color(0xFFB9EDFF), Color(0xFF54C5F5), Color(0xFF2587D5))
@@ -1544,10 +1633,32 @@ private fun PrecipitationChart(hours: List<HourForecast>, precipitationUnit: Str
                         }
                         Spacer(Modifier.height(6.dp))
                         Text(
+                            faTime("$probability٪"),
+                            color = if (probability >= 50) Color(0xFFFFD58A) else Color.White.copy(alpha = .72f),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Box(
+                            Modifier.width(34.dp).height(4.dp)
+                                .clip(CircleShape)
+                                .background(Color.White.copy(alpha = .12f)),
+                            contentAlignment = Alignment.CenterStart
+                        ) {
+                            if (probability > 0) {
+                                Box(
+                                    Modifier.fillMaxWidth(probability / 100f).height(4.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xFFFFCF78))
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
                             if (index == 0) "اکنون" else formatTime(hour.time),
                             color = Color.White.copy(alpha = .78f),
-                            fontSize = 10.sp,
-                            maxLines = 1
+                            fontSize = 9.sp,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -1555,7 +1666,6 @@ private fun PrecipitationChart(hours: List<HourForecast>, precipitationUnit: Str
         }
     }
 }
-
 @Composable
 private fun HourlyForecast(hours: List<HourForecast>, temperatureUnit: String = "c", precipitationUnit: String = "mm") {
     WeatherCard("🕐 پیش‌بینی ساعتی") {
@@ -2028,43 +2138,95 @@ private fun StatCard(
 }
 
 @Composable
-private fun FooterInfo(
-    status: String,
+private fun LiveDataStatusBar(
     online: Boolean,
+    loading: Boolean,
+    status: String,
     fetchedAt: Long,
     remainingMs: Long,
-    showStatus: Boolean,
+    hasData: Boolean,
+    onRefresh: () -> Unit
+) {
+    val minutes = remainingMs / 60_000L
+    val seconds = (remainingMs % 60_000L) / 1_000L
+    val countdown = String.format(Locale.US, "%02d:%02d", minutes, seconds)
+    val indicatorColor = when {
+        loading -> Color(0xFFFFD078)
+        online -> Color(0xFF55D995)
+        else -> Color(0xFFFF7777)
+    }
+    Row(
+        Modifier.fillMaxWidth()
+            .padding(top = 7.dp, bottom = 5.dp)
+            .clip(RoundedCornerShape(15.dp))
+            .background(Color.White.copy(alpha = .075f))
+            .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(15.dp))
+            .padding(start = 12.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Box(
+            Modifier.size(9.dp).clip(CircleShape).background(indicatorColor)
+        )
+        Column(
+            Modifier.weight(1f).padding(horizontal = 9.dp, vertical = 2.dp)
+        ) {
+            Text(
+                if (loading) "در حال همگام‌سازی داده‌ها" else status,
+                color = Color.White.copy(alpha = .94f),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val detail = if (hasData && fetchedAt > 0L) {
+                "آخرین دریافت: " + formatClock(Date(fetchedAt)) + "  ·  تازه‌سازی بعدی: " + countdown
+            } else {
+                "هنوز اطلاعاتی دریافت نشده"
+            }
+            Text(
+                detail,
+                color = Color.White.copy(alpha = .64f),
+                fontSize = 9.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+        IconButton(
+            onClick = onRefresh,
+            enabled = !loading
+        ) {
+            if (loading) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(19.dp),
+                    color = Color.White.copy(alpha = .88f),
+                    strokeWidth = 2.dp
+                )
+            } else {
+                Icon(
+                    imageVector = Icons.Default.Refresh,
+                    contentDescription = AppLanguage.text("تازه‌سازی همین حالا"),
+                    tint = Color.White.copy(alpha = .92f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FooterInfo(
     showSource: Boolean,
     showBrand: Boolean,
     showVersion: Boolean
 ) {
-    val minutes = remainingMs / 60_000L
-    val seconds = (remainingMs % 60_000L) / 1_000L
-    val updateTime = formatClock(Date(fetchedAt))
     Column(
         Modifier.fillMaxWidth().padding(top = 14.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (showStatus) {
-            Text(
-                faTime(if (online) "متصل · " + status else "آفلاین · " + status),
-                color = Color.White.copy(alpha = .62f),
-                fontSize = 10.sp,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                faTime("دریافت: " + updateTime + "  ·  تازه‌سازی بعدی: " + String.format(Locale.US, "%02d:%02d", minutes, seconds)),
-                color = Color.White.copy(alpha = .52f),
-                fontSize = 10.sp,
-                modifier = Modifier.padding(top = 3.dp)
-            )
-        }
         if (showSource) Text("منبع داده: Open-Meteo", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
         if (showBrand) Text("ساخته شده توسط mobin", color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 5.dp))
         if (showVersion) Text("نسخه برنامه: " + faTime(BuildConfig.VERSION_NAME), color = Color.White.copy(alpha = .65f), fontSize = 11.sp, modifier = Modifier.padding(top = 3.dp))
     }
 }
-
 private fun minutesFromTime(value: String): Int? {
     val match = Regex("(\\d{2}):(\\d{2})").find(value) ?: return null
     val hour = match.groupValues[1].toIntOrNull() ?: return null
