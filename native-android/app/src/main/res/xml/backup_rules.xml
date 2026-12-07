@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Crash reports may contain diagnostic details and are intentionally device-local. -->
+    <exclude domain="sharedpref" path="qandil_crash_diagnostics.xml" />
+    <!-- Update check state and pending DownloadManager IDs are transient device state. -->
+    <exclude domain="sharedpref" path="app_update_preferences.xml" />
+    <exclude domain="sharedpref" path="app_update_cleanup.xml" />
+    <!-- Do not back up app-specific external files, including downloaded installer APKs. -->
+    <exclude domain="external" path="." />
+</full-backup-content>
