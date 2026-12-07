@@ -7,7 +7,9 @@ import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.Settings
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -27,11 +29,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +52,40 @@ import java.security.MessageDigest
 import java.util.Locale
 
 private const val UPDATE_APP_NAME = "Qandil Weather"
+private const val UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L
+private const val TOP_STATUS_INDICATOR_VISIBLE_MS = 2L * 60L * 1000L
+
+internal enum class TopStatusIndicatorMode {
+    DATA_CURRENT,
+    DATA_STALE,
+    UPDATE_AVAILABLE
+}
+
+internal fun resolveTopStatusIndicatorMode(
+    updateAvailable: Boolean,
+    networkAvailable: Boolean,
+    fetchedAtMs: Long,
+    nowMs: Long,
+    maxAgeMs: Long
+): TopStatusIndicatorMode {
+    if (updateAvailable) return TopStatusIndicatorMode.UPDATE_AVAILABLE
+    val dataAge = nowMs - fetchedAtMs
+    return if (
+        networkAvailable &&
+        fetchedAtMs > 0L &&
+        dataAge >= 0L &&
+        dataAge <= maxAgeMs
+    ) {
+        TopStatusIndicatorMode.DATA_CURRENT
+    } else {
+        TopStatusIndicatorMode.DATA_STALE
+    }
+}
+
+internal fun isTopStatusIndicatorVisible(nowMs: Long, shownAtMs: Long): Boolean {
+    val elapsed = nowMs - shownAtMs
+    return elapsed in 0 until TOP_STATUS_INDICATOR_VISIBLE_MS
+}
 
 internal data class AppUpdateInfo(
     val versionName: String,
@@ -211,6 +251,142 @@ internal object AppUpdateClient {
 }
 
 @Composable
+internal fun TopStatusIndicator(
+    networkAvailable: Boolean,
+    fetchedAtMs: Long,
+    maxAgeMs: Long,
+    onRefresh: () -> Unit
+) {
+    val context = LocalContext.current
+    val preferences = remember(context) {
+        context.getSharedPreferences("app_update_preferences", Context.MODE_PRIVATE)
+    }
+    val scope = rememberCoroutineScope()
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    var shownAtMs by remember { mutableLongStateOf(nowMs) }
+    var updateInfo by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    var showUpdateDialog by remember { mutableStateOf(false) }
+    var pulseOn by remember { mutableStateOf(false) }
+
+    val performUpdateCheck: () -> Unit = {
+        if (!checking) {
+            scope.launch {
+                checking = true
+                try {
+                    val available = AppUpdateClient.checkForUpdate(context)
+                    preferences.edit()
+                        .putLong("last_update_check", System.currentTimeMillis())
+                        .putBoolean("update_available", available != null)
+                        .apply()
+                    updateInfo = available
+                } catch (_: Exception) {
+                    // A temporary network error must not turn a valid data indicator yellow.
+                } finally {
+                    checking = false
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val lastCheck = preferences.getLong("last_update_check", 0L)
+        val previousCheckFoundUpdate = preferences.getBoolean("update_available", false)
+        if (previousCheckFoundUpdate || System.currentTimeMillis() - lastCheck >= UPDATE_CHECK_INTERVAL_MS) {
+            performUpdateCheck()
+        }
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(500L)
+        }
+    }
+
+    val mode = resolveTopStatusIndicatorMode(
+        updateAvailable = updateInfo != null,
+        networkAvailable = networkAvailable,
+        fetchedAtMs = fetchedAtMs,
+        nowMs = nowMs,
+        maxAgeMs = maxAgeMs
+    )
+
+    LaunchedEffect(mode, fetchedAtMs) {
+        shownAtMs = System.currentTimeMillis()
+    }
+
+    LaunchedEffect(mode) {
+        if (mode == TopStatusIndicatorMode.UPDATE_AVAILABLE) {
+            while (true) {
+                pulseOn = !pulseOn
+                delay(520L)
+            }
+        } else {
+            pulseOn = false
+        }
+    }
+
+    val elapsedMs = nowMs - shownAtMs
+    val isVisible = isTopStatusIndicatorVisible(nowMs, shownAtMs)
+    val fadeStartMs = TOP_STATUS_INDICATOR_VISIBLE_MS - 450L
+    val visibilityAlpha = when {
+        !isVisible -> 0f
+        elapsedMs <= fadeStartMs -> 1f
+        else -> ((TOP_STATUS_INDICATOR_VISIBLE_MS - elapsedMs) / 450f).coerceIn(0f, 1f)
+    }
+    val indicatorColor = when (mode) {
+        TopStatusIndicatorMode.DATA_CURRENT -> Color(0xFF35D07F)
+        TopStatusIndicatorMode.DATA_STALE -> Color(0xFFFF6268)
+        TopStatusIndicatorMode.UPDATE_AVAILABLE -> Color(0xFFFFC247)
+    }
+
+    if (visibilityAlpha > 0.01f) {
+        IconButton(
+            onClick = {
+                if (mode == TopStatusIndicatorMode.UPDATE_AVAILABLE && updateInfo != null) {
+                    showUpdateDialog = true
+                } else {
+                    onRefresh()
+                    performUpdateCheck()
+                }
+            },
+            enabled = !checking && visibilityAlpha >= 0.95f,
+            modifier = Modifier.size(40.dp)
+        ) {
+            Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
+                if (mode == TopStatusIndicatorMode.UPDATE_AVAILABLE && pulseOn) {
+                    Box(
+                        Modifier.size(30.dp)
+                            .background(
+                                indicatorColor.copy(alpha = 0.24f * visibilityAlpha),
+                                CircleShape
+                            )
+                    )
+                }
+                Box(
+                    Modifier.size(13.dp)
+                        .background(
+                            indicatorColor.copy(
+                                alpha = visibilityAlpha * if (
+                                    mode == TopStatusIndicatorMode.UPDATE_AVAILABLE && !pulseOn
+                                ) 0.46f else 1f
+                            ),
+                            CircleShape
+                        )
+                )
+            }
+        }
+    }
+
+    if (showUpdateDialog) {
+        updateInfo?.let { info ->
+            AppUpdateDialog(
+                info = info,
+                onDismiss = { showUpdateDialog = false }
+            )
+        }
+    }
+}
+
+@Composable
 internal fun AppUpdateControl() {
     val context = LocalContext.current
     val preferences = remember(context) {
@@ -227,7 +403,10 @@ internal fun AppUpdateControl() {
                 checking = true
                 try {
                     val available = AppUpdateClient.checkForUpdate(context)
-                    preferences.edit().putLong("last_update_check", System.currentTimeMillis()).apply()
+                    preferences.edit()
+                        .putLong("last_update_check", System.currentTimeMillis())
+                        .putBoolean("update_available", available != null)
+                        .apply()
                     updateInfo = available
                     if (available == null && showFeedback) {
                         feedbackMessage = "برنامه به‌روز است و نسخهٔ جدیدتری پیدا نشد."
@@ -245,8 +424,7 @@ internal fun AppUpdateControl() {
 
     LaunchedEffect(Unit) {
         val lastCheck = preferences.getLong("last_update_check", 0L)
-        val oneDay = 24L * 60L * 60L * 1000L
-        if (System.currentTimeMillis() - lastCheck >= oneDay) performCheck(false)
+        if (System.currentTimeMillis() - lastCheck >= UPDATE_CHECK_INTERVAL_MS) performCheck(false)
     }
 
     IconButton(
