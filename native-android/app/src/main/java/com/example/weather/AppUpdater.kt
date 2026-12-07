@@ -297,9 +297,13 @@ internal fun TopStatusIndicator(
         if (previousCheckFoundUpdate || System.currentTimeMillis() - lastCheck >= UPDATE_CHECK_INTERVAL_MS) {
             performUpdateCheck()
         }
+    }
+
+    LaunchedEffect(shownAtMs) {
         while (true) {
             nowMs = System.currentTimeMillis()
-            delay(500L)
+            val visibleNow = isTopStatusIndicatorVisible(nowMs, shownAtMs)
+            delay(if (visibleNow) 500L else 10_000L)
         }
     }
 
@@ -315,8 +319,8 @@ internal fun TopStatusIndicator(
         shownAtMs = System.currentTimeMillis()
     }
 
-    LaunchedEffect(mode) {
-        if (mode == TopStatusIndicatorMode.UPDATE_AVAILABLE) {
+    LaunchedEffect(mode, isVisible) {
+        if (mode == TopStatusIndicatorMode.UPDATE_AVAILABLE && isVisible) {
             while (true) {
                 pulseOn = !pulseOn
                 delay(520L)
