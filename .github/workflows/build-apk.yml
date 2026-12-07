@@ -24,12 +24,14 @@ permissions:
 
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Verify in-app updater and APK release contract
         run: python3 .github/scripts/check_updater_release_contract.py --updater-file native-android/app/src/main/java/com/example/weather/AppUpdater.kt --workflow-file .github/workflows/build-apk.yml
@@ -41,8 +43,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          VERSION_CODE=$(sed -n 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*\([0-9][0-9]*\).*/\1/p' native-android/app/build.gradle.kts | head -n1)
-          VERSION_NAME=$(sed -n 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"\([^"]*\)".*/\1/p' native-android/app/build.gradle.kts | head -n1)
+          VERSION_CODE=$(grep -m1 'versionCode' native-android/app/build.gradle.kts | grep -Eo '[0-9]+' | head -n1)
+          VERSION_NAME=$(grep -m1 'versionName' native-android/app/build.gradle.kts | cut -d '"' -f2)
           test -n "$VERSION_CODE"
           test -n "$VERSION_NAME"
           echo "code=$VERSION_CODE" >> "$GITHUB_OUTPUT"
@@ -50,7 +52,7 @@ jobs:
           echo "tag=v$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "apk_name=qandil-weather-v$VERSION_NAME.apk" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: '22'
 
@@ -62,12 +64,12 @@ jobs:
           npm run test:city-search
           npm run test:runtime
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - uses: gradle/actions/setup-gradle@ed408507eac070d1f99cc633dbcf757c94c7933a # v4.4.3
         with:
           gradle-version: '8.9'
 
@@ -75,96 +77,21 @@ jobs:
         run: |
           "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "platforms;android-35" "build-tools;35.0.0"
 
-      - name: Restore permanent Mobin Apps signing key
+      # Signing credentials are injected into this one step only. The helper
+      # never writes passwords to GITHUB_ENV and removes the temporary keystore.
+      - name: Build and verify signed native Qandil APK
         env:
           MOBIN_APPS_SIGNING_BUNDLE: ${{ secrets.MOBIN_APPS_SIGNING_BUNDLE }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          python - <<'PY'
-          import base64, os, re, subprocess
-          from pathlib import Path
-
-          bundle = os.environ.get("MOBIN_APPS_SIGNING_BUNDLE", "")
-          if not bundle.strip():
-              raise SystemExit("Missing MOBIN_APPS_SIGNING_BUNDLE repository secret")
-
-          def read_value(name):
-              headers = re.compile(
-                  r"(?m)^[ \t]*(ANDROID_KEYSTORE_BASE64|ANDROID_KEYSTORE_PASSWORD|ANDROID_KEY_ALIAS|ANDROID_KEY_PASSWORD)[ \t]*$"
-              )
-              current = re.search(rf"(?m)^[ \t]*{re.escape(name)}[ \t]*$", bundle)
-              if not current:
-                  raise SystemExit(f"Bundle is missing {name}")
-              start = current.end()
-              if bundle[start:start + 2] == "\r\n":
-                  start += 2
-              elif bundle[start:start + 1] == "\n":
-                  start += 1
-              following = headers.search(bundle, start)
-              end = following.start() if following else len(bundle)
-              value = bundle[start:end].strip()
-              if not value:
-                  raise SystemExit(f"Bundle has an empty {name}")
-              return value
-
-          encoded = re.sub(r"\s+", "", read_value("ANDROID_KEYSTORE_BASE64"))
-          keystore = base64.b64decode(encoded, validate=True)
-          if not keystore:
-              raise SystemExit("Decoded keystore is empty")
-
-          path = Path(os.environ["RUNNER_TEMP"]) / "mobin-apps-release.jks"
-          path.write_bytes(keystore)
-          path.chmod(0o600)
-          values = {
-              "ANDROID_KEYSTORE_PATH": str(path),
-              "ANDROID_KEYSTORE_PASSWORD": read_value("ANDROID_KEYSTORE_PASSWORD"),
-              "ANDROID_KEY_ALIAS": read_value("ANDROID_KEY_ALIAS"),
-              "ANDROID_KEY_PASSWORD": read_value("ANDROID_KEY_PASSWORD"),
-          }
-          subprocess.run(
-              ["keytool", "-list", "-keystore", str(path),
-               "-storepass", values["ANDROID_KEYSTORE_PASSWORD"],
-               "-alias", values["ANDROID_KEY_ALIAS"]],
-              check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL
-          )
-          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as env_file:
-              for key, value in values.items():
-                  if "\n" in value or "\r" in value:
-                      raise SystemExit(f"Invalid multiline value for {key}")
-                  env_file.write(f"{key}={value}\n")
-          print("Mobin Apps signing bundle parsed and keystore restored.")
-          PY
-
-      - name: Build native Qandil APK
-        run: gradle -p native-android :app:assembleRelease
-
-      - name: Verify APK identity, Mobin Apps certificate and V1/V2/V3 signatures
-        env:
           EXPECTED_VERSION_CODE: ${{ steps.app_version.outputs.code }}
           EXPECTED_VERSION_NAME: ${{ steps.app_version.outputs.name }}
-        run: |
-          set -euo pipefail
-          APK="native-android/app/build/outputs/apk/release/app-release.apk"
-          test -s "$APK"
-          VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose --print-certs --min-sdk-version 23 "$APK" 2>&1)"
-          echo "$VERIFY_OUTPUT"
-          grep -F "Verified using v1 scheme (JAR signing): true" <<< "$VERIFY_OUTPUT"
-          grep -F "Verified using v2 scheme (APK Signature Scheme v2): true" <<< "$VERIFY_OUTPUT"
-          grep -F "Verified using v3 scheme (APK Signature Scheme v3): true" <<< "$VERIFY_OUTPUT"
-          KEY_SHA1="$(keytool -list -v -keystore "$ANDROID_KEYSTORE_PATH" -storepass "$ANDROID_KEYSTORE_PASSWORD" -alias "$ANDROID_KEY_ALIAS" 2>/dev/null | awk -F': ' '/SHA1:/ { gsub(":", "", $2); print toupper($2); exit }')"
-          APK_SHA1="$(awk -F': ' '/Signer #1 certificate SHA-1 digest:/ { gsub(":", "", $2); print toupper($2); exit }' <<< "$VERIFY_OUTPUT")"
-          test -n "$KEY_SHA1"
-          test "$APK_SHA1" = "$KEY_SHA1"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "package: name='com.example.weather' versionCode='${EXPECTED_VERSION_CODE}' versionName='${EXPECTED_VERSION_NAME}'"
-          "$ANDROID_HOME/build-tools/35.0.0/aapt" dump badging "$APK" | grep -F "sdkVersion:'26'"
+        run: python3 .github/scripts/build_and_verify_signed_apk.py
 
       - name: Prepare the versioned build artifact
         env:
           APK_NAME: ${{ steps.app_version.outputs.apk_name }}
         run: cp native-android/app/build/outputs/apk/release/app-release.apk "native-android/app/build/outputs/apk/release/$APK_NAME"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Qandil-Native-APK-${{ steps.app_version.outputs.name }}
           path: native-android/app/build/outputs/apk/release/${{ steps.app_version.outputs.apk_name }}
@@ -190,23 +117,14 @@ jobs:
           fi
 
       - name: Publish versioned Native APK
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
           tag_name: ${{ steps.app_version.outputs.tag }}
           name: Qandil Weather ${{ steps.app_version.outputs.tag }}
           body: |
-            - افزودن زبان‌های فارسی، کوردی سورانی، انگلیسی و عربی برای رابط برنامه، همراه با جهت نوشتار متناسب با زبان.
-            - ترجمه توضیحات وضعیت هوا، نام روزها، جستجوی شهر، اعلان بارش و پنجره به‌روزرسانی بر اساس زبان انتخابی.
-            - تکمیل چیدمان بخش «اطلاعات مفید» و استفاده از تمام عرض برای ردیف فشار هوا.
-            - افزودن دریافت و نمایش مقدار بارش تجمعی روزانه در کارت پیش‌بینی هفتگی و ذخیره جزئیات باران، رگبار و ساعات بارندگی.
-            - ارزیابی ۱۸۰روزهٔ خطای دما و بارش در پیرانشهر و استفاده از ترکیب اعتبارسنجی‌شدهٔ ICON/ECMWF برای روزهای دارای برتری، با بازگشت خودکار به Best Match هنگام نبود دادهٔ مدل جایگزین.
-            - نمایش عددی دمای بیشینه و کمینه کنار هر نقطه از نمودار هفتگی، همراه با واحد °C یا °F و هماهنگ با تنظیمات.
-            - ارتقای نمودار بارش ۲۴ساعته با نمایش هم‌زمان مقدار بارش و احتمال آن برای هر ساعت.
-            - نمایش بارش ثبت‌شده در بازهٔ اخیر سرویس همراه با مدت واقعی همان بازه، در کنار پیش‌بینی ساعتی.
-            - جایگزینی کادر وضعیت بالای صفحه با نشانگر دایره‌ای سبز/قرمز برای تازه‌بودن داده‌ها و زرد چشمک‌زن هنگام یافتن نسخهٔ جدید برنامه.
-            - قرارگیری نشانگر در سمت راست نوار ابزار، مقابل منوی چهار نقطه، با نمایش گذرا و محوشدن خودکار حداکثر پس از دو دقیقه.
-            - لمس نشانگر سبز یا قرمز برای تازه‌سازی داده‌ها و لمس نشانگر زرد برای مشاهدهٔ جزئیات به‌روزرسانی برنامه.
-            - حفظ همگام‌سازی خودکار وضعیت شبکه و تلاش دوباره برای دریافت داده پس از بازگشت اتصال.
+            - سخت‌سازی فرایند ساخت و امضای APK؛ اطلاعات کلید فقط در مرحلهٔ ساخت و تأیید امضا در دسترس است.
+            - تعریف قوانین پشتیبان‌گیری اندروید برای خارج نگه‌داشتن گزارش خطا، وضعیت به‌روزرسانی، شناسهٔ دانلود موقت و فایل‌های نصب دانلودشده.
+            - حفظ امکان پشتیبان‌گیری و بازیابی تنظیمات و شهرهای ذخیره‌شدهٔ برنامه.
             - Package: com.example.weather
             - App version: ${{ steps.app_version.outputs.name }}
             - Version code: ${{ steps.app_version.outputs.code }}
