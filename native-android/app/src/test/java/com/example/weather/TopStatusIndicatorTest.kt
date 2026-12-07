@@ -68,4 +68,26 @@ class TopStatusIndicatorTest {
         assertFalse(isTopStatusIndicatorVisible(121_000L, 1_000L))
         assertFalse(isTopStatusIndicatorVisible(10L, 20L))
     }
+    @Test
+    fun cityManagementStatusUsesTheSameRealDataFreshnessRule() {
+        assertTrue(isWeatherDataCurrent(
+            networkAvailable = true,
+            fetchedAtMs = 1_000_000L,
+            nowMs = 1_300_000L,
+            maxAgeMs = 300_000L
+        ))
+        assertFalse(isWeatherDataCurrent(
+            networkAvailable = true,
+            fetchedAtMs = 1_000_000L,
+            nowMs = 1_300_001L,
+            maxAgeMs = 300_000L
+        ))
+        assertFalse(isWeatherDataCurrent(
+            networkAvailable = false,
+            fetchedAtMs = 1_000_000L,
+            nowMs = 1_010_000L,
+            maxAgeMs = 300_000L
+        ))
+    }
+
 }
