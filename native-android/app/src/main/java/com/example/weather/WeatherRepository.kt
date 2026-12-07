@@ -4,6 +4,20 @@ import android.content.Context
 import org.json.JSONArray
 import org.json.JSONObject
 
+internal fun reconcileManagedCities(
+    storedCities: List<CityPlace>,
+    activeCity: CityPlace,
+    maxCities: Int = 12
+): List<CityPlace> {
+    require(maxCities > 0) { "maxCities must be positive" }
+    val distinct = storedCities.distinctBy { it.cacheKey }.take(maxCities)
+    if (distinct.any { it.cacheKey == activeCity.cacheKey }) return distinct
+    if (distinct.size < maxCities) return (listOf(activeCity) + distinct).take(maxCities)
+    // Keep every existing saved city when full; the active GPS city remains
+    // persisted separately as the last selected city.
+    return distinct
+}
+
 class WeatherRepository(context: Context) {
     private val preferences = context.applicationContext.getSharedPreferences("qandil_native", Context.MODE_PRIVATE)
 
@@ -46,12 +60,8 @@ class WeatherRepository(context: Context) {
             }
         }.getOrDefault(emptyList()).toMutableList()
 
-        val activeCity = loadSavedCity()
-        val activeCityMissing = parsed.none { it.cacheKey == activeCity.cacheKey }
-        if (activeCityMissing) parsed.add(0, activeCity)
-        if (parsed.isEmpty()) parsed.add(activeCity)
-        val result = parsed.take(MAX_MANAGED_CITIES)
-        if (activeCityMissing || result != parsed) saveManagedCities(result)
+        val result = reconcileManagedCities(parsed, loadSavedCity(), MAX_MANAGED_CITIES)
+        if (result != parsed) saveManagedCities(result)
         return result
     }
 

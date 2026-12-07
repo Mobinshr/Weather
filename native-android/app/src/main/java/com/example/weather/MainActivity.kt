@@ -210,6 +210,8 @@ private fun QandilWeatherApp() {
     var refreshKey by remember { mutableStateOf(0) }
     var notificationsEnabled by remember { mutableStateOf(repository.notificationsEnabled()) }
     var isOnline by remember { mutableStateOf(hasInternet(context)) }
+    var statusClockMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    var searchGeneration by remember { mutableStateOf(0) }
     val refreshIntervalMs = refreshIntervalMinutes.toLong() * 60_000L
     var nextRefreshAt by remember { mutableStateOf(System.currentTimeMillis() + refreshIntervalMs) }
     val weatherPalette = weatherPalette(weather?.weatherCode ?: 0, weather?.isDay ?: true)
@@ -303,6 +305,7 @@ private fun QandilWeatherApp() {
         while (true) {
             val currentlyOnline = hasInternet(context)
             isOnline = currentlyOnline
+            statusClockMs = System.currentTimeMillis()
             if (currentlyOnline && !wasOnline && !loading) {
                 status = "اتصال برقرار شد؛ در حال دریافت داده‌های تازه…"
                 refreshKey++
@@ -353,10 +356,21 @@ private fun QandilWeatherApp() {
 
     LaunchedEffect(query, languageCode) {
         val clean = query.trim()
-        if (clean.length < 2) suggestions = emptyList()
-        else {
+        val searchLanguage = languageCode
+        val requestGeneration = searchGeneration
+        suggestions = emptyList()
+        if (clean.length >= 2) {
             delay(350)
-            suggestions = runCatching { WeatherApi.searchCities(clean, languageCode) }.getOrDefault(emptyList())
+            val results = runCatching {
+                WeatherApi.searchCities(clean, searchLanguage)
+            }.getOrDefault(emptyList())
+            if (
+                requestGeneration == searchGeneration &&
+                query.trim() == clean &&
+                languageCode == searchLanguage
+            ) {
+                suggestions = results
+            }
         }
     }
 
@@ -555,9 +569,14 @@ private fun QandilWeatherApp() {
             cities = savedCities.toList(),
             currentCityKey = city.cacheKey,
             query = query,
-            onQueryChange = { query = it },
+            onQueryChange = { query = it; searchGeneration++; suggestions = emptyList() },
             suggestions = suggestions,
-            online = isOnline,
+            dataCurrent = isWeatherDataCurrent(
+                networkAvailable = isOnline,
+                fetchedAtMs = weather?.fetchedAt ?: 0L,
+                nowMs = statusClockMs,
+                maxAgeMs = refreshIntervalMs
+            ),
             onAddCity = onAddManagedCity,
             onSelectCity = onSelectManagedCity,
             onRemoveCity = onRemoveManagedCity,
@@ -885,7 +904,7 @@ private fun CityManagementScreen(
     query: String,
     onQueryChange: (String) -> Unit,
     suggestions: List<CityPlace>,
-    online: Boolean,
+    dataCurrent: Boolean,
     onAddCity: (CityPlace) -> String,
     onSelectCity: (CityPlace) -> Unit,
     onRemoveCity: (CityPlace) -> Unit,
@@ -938,7 +957,7 @@ private fun CityManagementScreen(
                     ) {
                         Box(
                             Modifier.size(8.dp).clip(CircleShape)
-                                .background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444))
+                                .background(if (dataCurrent) Color(0xFF4ADE80) else Color(0xFFEF4444))
                         )
                         IconButton(
                             onClick = onLocation,
@@ -2300,18 +2319,52 @@ private fun requestLastOrCurrentLocation(
     onFailure: () -> Unit
 ) {
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
-    val providers = manager.getProviders(true).filter { it == LocationManager.GPS_PROVIDER || it == LocationManager.NETWORK_PROVIDER }
-    val recent = providers.mapNotNull { provider -> runCatching { manager.getLastKnownLocation(provider) }.getOrNull() }.maxByOrNull { it.time }
-    if (recent != null && System.currentTimeMillis() - recent.time < 5 * 60 * 1000L) {
+    // Ask the network provider first for a fast fix, but keep GPS active as a fallback.
+    val providers = runCatching { manager.getProviders(true) }
+        .getOrDefault(emptyList())
+        .filter { it == LocationManager.NETWORK_PROVIDER || it == LocationManager.GPS_PROVIDER }
+        .distinct()
+        .sortedBy { if (it == LocationManager.NETWORK_PROVIDER) 0 else 1 }
+
+    if (providers.isEmpty()) {
+        onFailure()
+        return
+    }
+
+    val now = System.currentTimeMillis()
+    val recent = providers.mapNotNull { provider ->
+        runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
+    }.filter { location ->
+        val age = now - location.time
+        age in 0..(5 * 60 * 1000L) &&
+            location.latitude.isFinite() &&
+            location.longitude.isFinite() &&
+            location.latitude in -90.0..90.0 &&
+            location.longitude in -180.0..180.0
+    }.maxByOrNull { it.time }
+
+    if (recent != null) {
         onLocation(recent.latitude, recent.longitude)
         return
     }
+
     var completed = false
-    val listener = object : LocationListener {
+    var locationListener: LocationListener? = null
+    fun removeLocationUpdates() {
+        val activeListener = locationListener ?: return
+        runCatching { manager.removeUpdates(activeListener) }
+    }
+    locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             if (completed) return
+            if (
+                !location.latitude.isFinite() ||
+                !location.longitude.isFinite() ||
+                location.latitude !in -90.0..90.0 ||
+                location.longitude !in -180.0..180.0
+            ) return
             completed = true
-            runCatching { manager.removeUpdates(this) }
+            removeLocationUpdates()
             onLocation(location.latitude, location.longitude)
         }
         @Deprecated("Deprecated by Android")
@@ -2319,21 +2372,36 @@ private fun requestLastOrCurrentLocation(
         override fun onProviderEnabled(provider: String) {}
         override fun onProviderDisabled(provider: String) {}
     }
-    val provider = providers.firstOrNull() ?: run { onFailure(); return }
-    try {
-        manager.requestLocationUpdates(provider, 1000L, 0f, listener, Looper.getMainLooper())
-        Handler(Looper.getMainLooper()).postDelayed({
-            if (!completed) {
-                completed = true
-                runCatching { manager.removeUpdates(listener) }
-                onFailure()
-            }
-        }, 18_000L)
-    } catch (_: Exception) {
+    val activeListener = locationListener ?: run {
         onFailure()
+        return
     }
-}
 
+    var requestedProviderCount = 0
+    providers.forEach { provider ->
+        try {
+            manager.requestLocationUpdates(provider, 1000L, 0f, activeListener, Looper.getMainLooper())
+            requestedProviderCount++
+        } catch (_: Exception) {
+            // A disabled or permission-blocked provider must not prevent the other provider from working.
+        }
+    }
+
+    if (requestedProviderCount == 0) {
+        completed = true
+        removeLocationUpdates()
+        onFailure()
+        return
+    }
+
+    Handler(Looper.getMainLooper()).postDelayed({
+        if (!completed) {
+            completed = true
+            removeLocationUpdates()
+            onFailure()
+        }
+    }, 18_000L)
+}
 internal fun sendRainNotifications(context: Context, weather: WeatherSnapshot) {
     if (Build.VERSION.SDK_INT >= 33 &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
