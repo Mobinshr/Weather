@@ -63,6 +63,16 @@ internal enum class TopStatusIndicatorMode {
     UPDATE_AVAILABLE
 }
 
+internal fun isWeatherDataCurrent(
+    networkAvailable: Boolean,
+    fetchedAtMs: Long,
+    nowMs: Long,
+    maxAgeMs: Long
+): Boolean {
+    val dataAge = nowMs - fetchedAtMs
+    return networkAvailable && fetchedAtMs > 0L && dataAge >= 0L && dataAge <= maxAgeMs
+}
+
 internal fun resolveTopStatusIndicatorMode(
     updateAvailable: Boolean,
     networkAvailable: Boolean,
@@ -71,13 +81,7 @@ internal fun resolveTopStatusIndicatorMode(
     maxAgeMs: Long
 ): TopStatusIndicatorMode {
     if (updateAvailable) return TopStatusIndicatorMode.UPDATE_AVAILABLE
-    val dataAge = nowMs - fetchedAtMs
-    return if (
-        networkAvailable &&
-        fetchedAtMs > 0L &&
-        dataAge >= 0L &&
-        dataAge <= maxAgeMs
-    ) {
+    return if (isWeatherDataCurrent(networkAvailable, fetchedAtMs, nowMs, maxAgeMs)) {
         TopStatusIndicatorMode.DATA_CURRENT
     } else {
         TopStatusIndicatorMode.DATA_STALE
