@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, 'ui/sunrise-sunset-arc-3.9.5']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -72,3 +72,20 @@ jobs:
           profile: pixel_2
           disable-animations: true
           script: gradle -p native-android :app:connectedDebugAndroidTest
+
+  auto-merge:
+    name: Merge PR after quality passes
+    if: >-
+      ${{ github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: quality
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge verified pull request
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR_URL: ${{ github.event.pull_request.html_url }}
+        run: gh pr merge "$PR_URL" --squash --delete-branch
