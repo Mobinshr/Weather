@@ -353,6 +353,7 @@ internal object AppLanguage {
         ),
         "مدیر دانلود اندروید در دسترس نیست" to Translation("Android download manager is unavailable", "مدير التنزيل في Android غير متاح", "بەڕێوەبەری داگرتنی ئەندرۆید بەردەست نییە"),
         "بررسی به‌روزرسانی برنامه" to Translation("Check for app updates", "التحقق من تحديث التطبيق", "پشکنینی نوێکردنەوەی بەرنامە"),
+        "وضعیت داده‌ها و به‌روزرسانی" to Translation("Data and update status", "حالة البيانات والتحديث", "دۆخی زانیاری و نوێکردنەوە"),
         "هواشناسی" to Translation("Weather", "الطقس", "کەشوهەوا"),
         "منبع داده" to Translation("Data source", "مصدر البيانات", "سەرچاوەی زانیاری"),
         "اشنویه" to Translation("Oshnavieh", "أشنوية", "شنۆ"),
