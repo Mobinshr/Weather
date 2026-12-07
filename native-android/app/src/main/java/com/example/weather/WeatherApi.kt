@@ -238,7 +238,7 @@ object WeatherApi {
 
     private fun nullableDouble(values: JSONArray, index: Int): Double? {
         if (index !in 0 until values.length() || values.isNull(index)) return null
-        return values.optDouble(index, Double.NaN).takeIf { it.isFinite() }
+        return runCatching { values.optDouble(index, Double.NaN) }.getOrNull()?.takeIf { it.isFinite() }
     }
 
     suspend fun reverseGeocode(latitude: Double, longitude: Double, preferredLanguage: String = "fa"): CityPlace = withContext(Dispatchers.IO) {
