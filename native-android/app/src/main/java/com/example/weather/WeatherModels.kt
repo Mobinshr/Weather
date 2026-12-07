@@ -111,6 +111,8 @@ data class WeatherSnapshot(
     val airQuality: Int?,
     val hourly: List<HourForecast>,
     val daily: List<DayForecast>,
+    val currentPrecipitationMm: Double? = null,
+    val currentPrecipitationIntervalSeconds: Int? = null,
     val fetchedAt: Long = System.currentTimeMillis()
 ) {
     val nextSixHourRain: Pair<Int, String?>
@@ -169,6 +171,8 @@ data class WeatherSnapshot(
             .put("isDay", isDay)
             .put("currentTime", currentTime)
             .put("airQuality", airQuality ?: JSONObject.NULL)
+            .put("currentPrecipitationMm", currentPrecipitationMm ?: JSONObject.NULL)
+            .put("currentPrecipitationIntervalSeconds", currentPrecipitationIntervalSeconds ?: JSONObject.NULL)
             .put("hourly", hourlyArray)
             .put("daily", dailyArray)
             .put("fetchedAt", fetchedAt)
@@ -213,6 +217,12 @@ data class WeatherSnapshot(
                 )
             }
             val aqiValue = json.opt("airQuality")
+            val currentPrecipitationValue = json.opt("currentPrecipitationMm")
+            val currentIntervalValue = json.opt("currentPrecipitationIntervalSeconds")
+            val currentPrecipitation = (currentPrecipitationValue as? Number)?.toDouble()
+                ?.takeIf { it.isFinite() && it >= 0.0 }
+            val currentInterval = (currentIntervalValue as? Number)?.toInt()
+                ?.takeIf { it > 0 }
             return WeatherSnapshot(
                 city = city,
                 temperature = json.optDouble("temperature"),
@@ -226,6 +236,8 @@ data class WeatherSnapshot(
                 airQuality = if (aqiValue == null || aqiValue == JSONObject.NULL) null else (aqiValue as? Number)?.toInt(),
                 hourly = hourly,
                 daily = daily,
+                currentPrecipitationMm = currentPrecipitation,
+                currentPrecipitationIntervalSeconds = currentInterval,
                 fetchedAt = json.optLong("fetchedAt", System.currentTimeMillis())
             )
         }

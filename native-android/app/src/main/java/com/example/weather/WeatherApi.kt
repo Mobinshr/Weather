@@ -51,6 +51,10 @@ object WeatherApi {
         val iconModelJson = iconModelRequest?.await()
         val ecmwfModelJson = ecmwfModelRequest?.await()
         val current = json.getJSONObject("current")
+        val currentPrecipitationMm = current.optDouble("precipitation", Double.NaN)
+            .takeIf { it.isFinite() && it >= 0.0 }
+        val currentPrecipitationIntervalSeconds = current.optInt("interval", 0)
+            .takeIf { it > 0 }
         val reportedWeatherCode = current.optInt("weather_code")
         val recentRainMm = current.optDouble("rain", 0.0).coerceAtLeast(0.0) +
             current.optDouble("showers", 0.0).coerceAtLeast(0.0)
@@ -148,7 +152,9 @@ object WeatherApi {
             currentTime = current.optString("time"),
             airQuality = aqi,
             hourly = hourly,
-            daily = adjustedDaily
+            daily = adjustedDaily,
+            currentPrecipitationMm = currentPrecipitationMm,
+            currentPrecipitationIntervalSeconds = currentPrecipitationIntervalSeconds
         )
         snapshot
     }
