@@ -40,7 +40,7 @@ def read_bundle_value(bundle: str, name: str) -> str:
     value = bundle[start:end].strip()
     if not value:
         raise ValueError(f"Signing bundle has an empty {name}")
-    if "\n" in value or "\r" in value:
+    if name != "ANDROID_KEYSTORE_BASE64" and ("\n" in value or "\r" in value):
         raise ValueError(f"Signing bundle has an invalid multiline value for {name}")
     return value
 
