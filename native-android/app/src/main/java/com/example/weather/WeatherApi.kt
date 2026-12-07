@@ -300,5 +300,5 @@ object WeatherApi {
 /** Returns only finite JSON numbers; missing, null, and malformed values stay missing. */
 internal fun JSONArray.finiteDoubleAt(index: Int): Double? {
     if (index !in 0 until length() || isNull(index)) return null
-    return optDouble(index, Double.NaN).takeIf { it.isFinite() }
+    return runCatching { optDouble(index, Double.NaN) }.getOrNull()?.takeIf { it.isFinite() }
 }
