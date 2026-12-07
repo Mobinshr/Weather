@@ -319,6 +319,9 @@ internal fun TopStatusIndicator(
         shownAtMs = System.currentTimeMillis()
     }
 
+    val elapsedMs = nowMs - shownAtMs
+    val isVisible = isTopStatusIndicatorVisible(nowMs, shownAtMs)
+
     LaunchedEffect(mode, isVisible) {
         if (mode == TopStatusIndicatorMode.UPDATE_AVAILABLE && isVisible) {
             while (true) {
@@ -330,8 +333,6 @@ internal fun TopStatusIndicator(
         }
     }
 
-    val elapsedMs = nowMs - shownAtMs
-    val isVisible = isTopStatusIndicatorVisible(nowMs, shownAtMs)
     val fadeStartMs = TOP_STATUS_INDICATOR_VISIBLE_MS - 450L
     val visibilityAlpha = when {
         !isVisible -> 0f
