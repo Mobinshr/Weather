@@ -2320,7 +2320,8 @@ private fun requestLastOrCurrentLocation(
 ) {
     val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
     // Ask the network provider first for a fast fix, but keep GPS active as a fallback.
-    val providers = manager.getProviders(true)
+    val providers = runCatching { manager.getProviders(true) }
+        .getOrDefault(emptyList())
         .filter { it == LocationManager.NETWORK_PROVIDER || it == LocationManager.GPS_PROVIDER }
         .distinct()
         .sortedBy { if (it == LocationManager.NETWORK_PROVIDER) 0 else 1 }
@@ -2348,10 +2349,12 @@ private fun requestLastOrCurrentLocation(
     }
 
     var completed = false
+    var locationListener: LocationListener? = null
     fun removeLocationUpdates() {
-        providers.forEach { runCatching { manager.removeUpdates(listener = locationListener) } }
+        val activeListener = locationListener ?: return
+        runCatching { manager.removeUpdates(activeListener) }
     }
-    val locationListener = object : LocationListener {
+    locationListener = object : LocationListener {
         override fun onLocationChanged(location: Location) {
             if (completed) return
             if (
@@ -2369,11 +2372,15 @@ private fun requestLastOrCurrentLocation(
         override fun onProviderEnabled(provider: String) {}
         override fun onProviderDisabled(provider: String) {}
     }
+    val activeListener = locationListener ?: run {
+        onFailure()
+        return
+    }
 
     var requestedProviderCount = 0
     providers.forEach { provider ->
         try {
-            manager.requestLocationUpdates(provider, 1000L, 0f, locationListener, Looper.getMainLooper())
+            manager.requestLocationUpdates(provider, 1000L, 0f, activeListener, Looper.getMainLooper())
             requestedProviderCount++
         } catch (_: Exception) {
             // A disabled or permission-blocked provider must not prevent the other provider from working.
@@ -2395,7 +2402,6 @@ private fun requestLastOrCurrentLocation(
         }
     }, 18_000L)
 }
-
 internal fun sendRainNotifications(context: Context, weather: WeatherSnapshot) {
     if (Build.VERSION.SDK_INT >= 33 &&
         ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
