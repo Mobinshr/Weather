@@ -572,16 +572,21 @@ private fun QandilWeatherApp() {
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 16.dp)
             ) {
-                MenuLauncher(onClick = { menuVisible = true })
-                LiveDataStatusBar(
-                    online = isOnline,
-                    loading = loading,
-                    status = status,
-                    fetchedAt = data?.fetchedAt ?: weather?.fetchedAt ?: 0L,
-                    nextRefreshAt = nextRefreshAt,
-                    hasData = data != null,
-                    onRefresh = { refreshKey++ }
-                )
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        MenuLauncher(onClick = { menuVisible = true })
+                        TopStatusIndicator(
+                            networkAvailable = isOnline,
+                            fetchedAtMs = weather?.fetchedAt ?: 0L,
+                            maxAgeMs = refreshIntervalMs,
+                            onRefresh = { refreshKey++ }
+                        )
+                    }
+                }
 
                 when {
                     data != null -> {
@@ -709,15 +714,11 @@ private fun WeatherSectionDivider() {
 
 @Composable
 private fun MenuLauncher(onClick: () -> Unit) {
-    CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Box(
-                Modifier.padding(start = 4.dp).size(30.dp).clickable(onClick = onClick),
-                contentAlignment = Alignment.Center
-            ) {
-                FourSquareMenuGlyph()
-            }
-        }
+    Box(
+        Modifier.padding(start = 4.dp).size(40.dp).clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        FourSquareMenuGlyph()
     }
 }
 
@@ -2127,95 +2128,6 @@ private fun StatCard(
             }
         }
         Text(note, color = Color.White.copy(alpha = 0.64f), fontSize = 10.sp, modifier = Modifier.padding(top = 6.dp))
-    }
-}
-
-@Composable
-private fun LiveDataStatusBar(
-    online: Boolean,
-    loading: Boolean,
-    status: String,
-    fetchedAt: Long,
-    nextRefreshAt: Long,
-    hasData: Boolean,
-    onRefresh: () -> Unit
-) {
-    var statusClock by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(Unit) {
-        while (true) {
-            statusClock = System.currentTimeMillis()
-            delay(1_000)
-        }
-    }
-    val remainingMs = (nextRefreshAt - statusClock).coerceAtLeast(0L)
-    val minutes = remainingMs / 60_000L
-    val seconds = (remainingMs % 60_000L) / 1_000L
-    val countdown = String.format(Locale.US, "%02d:%02d", minutes, seconds)
-    val indicatorColor = when {
-        loading -> Color(0xFFFFD078)
-        online -> Color(0xFF55D995)
-        else -> Color(0xFFFF7777)
-    }
-    Row(
-        Modifier.fillMaxWidth()
-            .padding(top = 7.dp, bottom = 5.dp)
-            .clip(RoundedCornerShape(15.dp))
-            .background(Color.White.copy(alpha = .075f))
-            .border(1.dp, Color.White.copy(alpha = .10f), RoundedCornerShape(15.dp))
-            .padding(start = 12.dp, end = 5.dp, top = 7.dp, bottom = 7.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        Box(
-            Modifier.size(9.dp).clip(CircleShape).background(indicatorColor)
-        )
-        Column(
-            Modifier.weight(1f).padding(horizontal = 9.dp, vertical = 2.dp)
-        ) {
-            val liveStatus = when {
-                loading -> "در حال همگام‌سازی داده‌ها"
-                !online && hasData -> "نمایش اطلاعات ذخیره‌شده · آفلاین"
-                !online -> "آفلاین · دریافت داده ممکن نیست"
-                else -> status
-            }
-            Text(
-                liveStatus,
-                color = Color.White.copy(alpha = .94f),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            val detail = if (hasData && fetchedAt > 0L) {
-                "آخرین دریافت: " + formatClock(Date(fetchedAt)) + "  ·  تازه‌سازی بعدی: " + countdown
-            } else {
-                "هنوز اطلاعاتی دریافت نشده"
-            }
-            Text(
-                detail,
-                color = Color.White.copy(alpha = .64f),
-                fontSize = 9.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        IconButton(
-            onClick = onRefresh,
-            enabled = !loading
-        ) {
-            if (loading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(19.dp),
-                    color = Color.White.copy(alpha = .88f),
-                    strokeWidth = 2.dp
-                )
-            } else {
-                Icon(
-                    imageVector = Icons.Default.Refresh,
-                    contentDescription = AppLanguage.text("تازه‌سازی همین حالا"),
-                    tint = Color.White.copy(alpha = .92f)
-                )
-            }
-        }
     }
 }
 
