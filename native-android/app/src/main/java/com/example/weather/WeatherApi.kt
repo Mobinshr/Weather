@@ -71,15 +71,14 @@ object WeatherApi {
         val probabilities = hourlyJson.optJSONArray("precipitation_probability") ?: JSONArray()
         val precipitation = hourlyJson.optJSONArray("precipitation") ?: JSONArray()
         val codes = hourlyJson.optJSONArray("weather_code") ?: JSONArray()
-        val hourlySize = minOf(times.length(), temperatures.length(), probabilities.length(), precipitation.length(), codes.length())
-        val hourly = (0 until hourlySize).map { index ->
-            HourForecast(
-                times.optString(index),
-                temperatures.optDouble(index, 0.0),
-                probabilities.optDouble(index, 0.0).roundToInt().coerceIn(0, 100),
-                codes.optInt(index),
-                precipitation.optDouble(index, 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 }
-            )
+        // Missing provider values must not be presented as plausible zero forecasts.
+        val hourly = (0 until times.length()).mapNotNull { index ->
+            val time = times.optString(index).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val temperature = temperatures.finiteDoubleAt(index) ?: return@mapNotNull null
+            val probability = probabilities.finiteDoubleAt(index) ?: return@mapNotNull null
+            val code = codes.finiteDoubleAt(index)?.roundToInt() ?: return@mapNotNull null
+            val precipitationMm = precipitation.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0
+            HourForecast(time, temperature, probability.roundToInt().coerceIn(0, 100), code, precipitationMm)
         }
 
         val dayTimes = dailyJson.optJSONArray("time") ?: JSONArray()
@@ -94,24 +93,29 @@ object WeatherApi {
         val rainSums = dailyJson.optJSONArray("rain_sum") ?: JSONArray()
         val showersSums = dailyJson.optJSONArray("showers_sum") ?: JSONArray()
         val precipitationHours = dailyJson.optJSONArray("precipitation_hours") ?: JSONArray()
-        val dailySize = minOf(
-            dayTimes.length(), minTemps.length(), maxTemps.length(),
-            dayProbabilities.length(), dayCodes.length(), uv.length(), sunrises.length(), sunsets.length()
-        )
-        val daily = (0 until dailySize).map { index ->
+        // Required daily fields must be finite; optional precipitation totals can be absent.
+        val daily = (0 until dayTimes.length()).mapNotNull { index ->
+            val date = dayTimes.optString(index).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val minTemperature = minTemps.finiteDoubleAt(index) ?: return@mapNotNull null
+            val maxTemperature = maxTemps.finiteDoubleAt(index) ?: return@mapNotNull null
+            val probability = dayProbabilities.finiteDoubleAt(index) ?: return@mapNotNull null
+            val code = dayCodes.finiteDoubleAt(index)?.roundToInt() ?: return@mapNotNull null
+            val uvIndex = uv.finiteDoubleAt(index) ?: return@mapNotNull null
+            val sunrise = sunrises.optString(index).takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val sunset = sunsets.optString(index).takeIf { it.isNotBlank() } ?: return@mapNotNull null
             DayForecast(
-                date = dayTimes.optString(index),
-                minTemperature = minTemps.optDouble(index, 0.0),
-                maxTemperature = maxTemps.optDouble(index, 0.0),
-                rainProbability = dayProbabilities.optDouble(index, 0.0).roundToInt().coerceIn(0, 100),
-                weatherCode = dayCodes.optInt(index),
-                uvIndex = uv.optDouble(index, 0.0),
-                sunrise = sunrises.optString(index),
-                sunset = sunsets.optString(index),
-                precipitationSumMm = precipitationSums.optDouble(index, 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
-                rainSumMm = rainSums.optDouble(index, 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
-                showersSumMm = showersSums.optDouble(index, 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
-                precipitationHours = precipitationHours.optDouble(index, 0.0).let { if (it.isFinite()) it.coerceIn(0.0, 24.0) else 0.0 }
+                date = date,
+                minTemperature = minTemperature,
+                maxTemperature = maxTemperature,
+                rainProbability = probability.roundToInt().coerceIn(0, 100),
+                weatherCode = code,
+                uvIndex = uvIndex,
+                sunrise = sunrise,
+                sunset = sunset,
+                precipitationSumMm = precipitationSums.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0,
+                rainSumMm = rainSums.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0,
+                showersSumMm = showersSums.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0,
+                precipitationHours = precipitationHours.finiteDoubleAt(index)?.coerceIn(0.0, 24.0) ?: 0.0
             )
         }
 
@@ -123,13 +127,22 @@ object WeatherApi {
             )
         } else daily
 
+        val currentTemperature = current.optDouble("temperature_2m", Double.NaN)
+        require(currentTemperature.isFinite()) { "دمای فعلی در پاسخ سرویس معتبر نیست" }
+        require(hourly.isNotEmpty()) { "پیش‌بینی ساعتی معتبر از سرویس دریافت نشد" }
+        require(daily.isNotEmpty()) { "پیش‌بینی روزانه معتبر از سرویس دریافت نشد" }
+
         val snapshot = WeatherSnapshot(
             city = city,
-            temperature = current.getDouble("temperature_2m"),
-            feelsLike = current.optDouble("apparent_temperature", current.getDouble("temperature_2m")),
-            humidity = current.optDouble("relative_humidity_2m").roundToInt().coerceIn(0, 100),
-            windSpeed = current.optDouble("wind_speed_10m"),
-            pressure = current.optDouble("pressure_msl"),
+            temperature = currentTemperature,
+            feelsLike = current.optDouble("apparent_temperature", currentTemperature).let {
+                if (it.isFinite()) it else currentTemperature
+            },
+            humidity = current.optDouble("relative_humidity_2m", 0.0).let {
+                if (it.isFinite()) it.roundToInt().coerceIn(0, 100) else 0
+            },
+            windSpeed = current.optDouble("wind_speed_10m", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
+            pressure = current.optDouble("pressure_msl", 0.0).let { if (it.isFinite()) it else 0.0 },
             weatherCode = weatherCode,
             isDay = current.optInt("is_day", 1) == 1,
             currentTime = current.optString("time"),
@@ -137,7 +150,6 @@ object WeatherApi {
             hourly = hourly,
             daily = adjustedDaily
         )
-        require(snapshot.hourly.isNotEmpty() && snapshot.daily.isNotEmpty()) { "دادهٔ پیش‌بینی ناقص است" }
         snapshot
     }
 
@@ -226,7 +238,7 @@ object WeatherApi {
 
     private fun nullableDouble(values: JSONArray, index: Int): Double? {
         if (index !in 0 until values.length() || values.isNull(index)) return null
-        return values.optDouble(index, Double.NaN).takeIf { it.isFinite() }
+        return runCatching { values.optDouble(index, Double.NaN) }.getOrNull()?.takeIf { it.isFinite() }
     }
 
     suspend fun reverseGeocode(latitude: Double, longitude: Double, preferredLanguage: String = "fa"): CityPlace = withContext(Dispatchers.IO) {
@@ -283,4 +295,10 @@ object WeatherApi {
             connection.disconnect()
         }
     }
+}
+
+/** Returns only finite JSON numbers; missing, null, and malformed values stay missing. */
+internal fun JSONArray.finiteDoubleAt(index: Int): Double? {
+    if (index !in 0 until length() || isNull(index)) return null
+    return runCatching { optDouble(index, Double.NaN) }.getOrNull()?.takeIf { it.isFinite() }
 }
