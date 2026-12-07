@@ -48,7 +48,7 @@ class WeatherApiJsonParsingTest {
         val restored = WeatherSnapshot.fromJson(snapshot.toJson())
 
         assertEquals(1.25, restored.currentPrecipitationMm!!, 0.0)
-        assertEquals(900, restored.currentPrecipitationIntervalSeconds)
+        assertEquals(900, restored.currentPrecipitationIntervalSeconds ?: 0)
         assertEquals(snapshot.fetchedAt, restored.fetchedAt)
     }
 
