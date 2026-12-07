@@ -50,6 +50,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Card
@@ -768,14 +770,6 @@ private fun SettingsScreen(
                     Text("بازگشت", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
                 }
             }
-            Text(
-                "تنظیمات واقعی نمایش، واحدها و رفتار برنامه",
-                color = Color.White.copy(alpha = 0.68f),
-                fontSize = 12.sp,
-                textAlign = TextAlign.End,
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)
-            )
-
             WeatherCard("ظاهر و نمایش") {
                 SettingsChoiceRow("رنگ‌بندی برنامه", themeMode,
                     listOf("weather" to "آب‌وهوا", "ocean" to "آبی تیره", "violet" to "بنفش"),
@@ -910,25 +904,24 @@ private fun CityManagementScreen(
                     Text("بازگشت", color = Color.White.copy(alpha = 0.82f), fontSize = 13.sp)
                 }
             }
-            Text(
-                "شهرهایی را که می‌خواهی آب‌وهوایشان را ببینی اضافه کن.",
-                color = Color.White.copy(alpha = 0.68f),
-                fontSize = 12.sp,
-                textAlign = TextAlign.End,
-                modifier = Modifier.fillMaxWidth().padding(top = 2.dp, bottom = 4.dp)
-            )
-
-            WeatherCard("افزودن شهر") {
+            Column(Modifier.fillMaxWidth().padding(top = 12.dp)) {
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                        .background(Color.White.copy(alpha = 0.10f))
-                        .padding(start = 11.dp, end = 9.dp, top = 3.dp, bottom = 3.dp),
+                    Modifier.fillMaxWidth()
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Color.White.copy(alpha = 0.085f))
+                        .border(1.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(18.dp))
+                        .padding(start = 13.dp, end = 7.dp, top = 5.dp, bottom = 5.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text("⌕", color = Color.White, fontSize = 23.sp)
-                    Box(Modifier.weight(1f).padding(horizontal = 8.dp)) {
+                    Icon(
+                        Icons.Default.Search,
+                        contentDescription = null,
+                        tint = Color.White.copy(alpha = 0.78f),
+                        modifier = Modifier.size(21.dp)
+                    )
+                    Box(Modifier.weight(1f).padding(horizontal = 10.dp)) {
                         if (query.isEmpty()) {
-                            Text("نام شهر را جستجو کن", color = Color.White.copy(alpha = .68f), fontSize = 13.sp)
+                            Text("جستجو", color = Color.White.copy(alpha = .70f), fontSize = 14.sp)
                         }
                         BasicTextField(
                             value = query,
@@ -939,8 +932,26 @@ private fun CityManagementScreen(
                             modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 44.dp)
                         )
                     }
-                    Box(Modifier.size(8.dp).clip(CircleShape)
-                        .background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444)))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    ) {
+                        Box(
+                            Modifier.size(8.dp).clip(CircleShape)
+                                .background(if (online) Color(0xFF4ADE80) else Color(0xFFEF4444))
+                        )
+                        IconButton(
+                            onClick = onLocation,
+                            modifier = Modifier.size(38.dp)
+                        ) {
+                            Icon(
+                                Icons.Default.MyLocation,
+                                contentDescription = "استفاده از موقعیت فعلی",
+                                tint = Color(0xFF9BCBFF),
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                    }
                 }
                 if (suggestions.isNotEmpty()) {
                     Column(Modifier.fillMaxWidth().padding(top = 6.dp)) {
@@ -969,18 +980,6 @@ private fun CityManagementScreen(
                     Text(message, color = Color(0xFFB7DDFF), fontSize = 11.sp,
                         modifier = Modifier.fillMaxWidth().padding(top = 6.dp))
                 }
-                SettingsActionButton(
-                    "افزودن موقعیت فعلی",
-                    "⌖",
-                    onLocation,
-                    Modifier.fillMaxWidth()
-                )
-                Text(
-                    "تا ۱۲ شهر را می‌توانی ذخیره کنی.",
-                    color = Color.White.copy(alpha = 0.52f),
-                    fontSize = 10.sp,
-                    modifier = Modifier.padding(top = 5.dp)
-                )
             }
 
             WeatherCard("شهرهای ذخیره‌شده") {
