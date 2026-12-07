@@ -208,7 +208,6 @@ private fun QandilWeatherApp() {
     var refreshKey by remember { mutableStateOf(0) }
     var notificationsEnabled by remember { mutableStateOf(repository.notificationsEnabled()) }
     var isOnline by remember { mutableStateOf(hasInternet(context)) }
-    var clock by remember { mutableStateOf(System.currentTimeMillis()) }
     val refreshIntervalMs = refreshIntervalMinutes.toLong() * 60_000L
     var nextRefreshAt by remember { mutableStateOf(System.currentTimeMillis() + refreshIntervalMs) }
     val weatherPalette = weatherPalette(weather?.weatherCode ?: 0, weather?.isDay ?: true)
@@ -297,22 +296,17 @@ private fun QandilWeatherApp() {
 
     LaunchedEffect(Unit) {
         if (notificationsEnabled) scheduleRainMonitoring(context)
-        var connectivityTicks = 0
         var wasOnline = hasInternet(context)
         isOnline = wasOnline
         while (true) {
-            clock = System.currentTimeMillis()
-            if (connectivityTicks % 5 == 0) {
-                val currentlyOnline = hasInternet(context)
-                isOnline = currentlyOnline
-                if (currentlyOnline && !wasOnline && !loading) {
-                    status = "اتصال برقرار شد؛ در حال دریافت داده‌های تازه…"
-                    refreshKey++
-                }
-                wasOnline = currentlyOnline
+            val currentlyOnline = hasInternet(context)
+            isOnline = currentlyOnline
+            if (currentlyOnline && !wasOnline && !loading) {
+                status = "اتصال برقرار شد؛ در حال دریافت داده‌های تازه…"
+                refreshKey++
             }
-            delay(1_000)
-            connectivityTicks++
+            wasOnline = currentlyOnline
+            delay(5_000)
         }
     }
 
@@ -369,7 +363,6 @@ private fun QandilWeatherApp() {
     val nextRainProbability = rainInfo?.first ?: 0
     val nextRainTime = rainInfo?.second
     val todayRain = data?.daily?.firstOrNull()?.rainProbability ?: 0
-    val remainingMs = if (data != null) (nextRefreshAt - clock).coerceAtLeast(0L) else 0L
     val onLocation: () -> Unit = {
         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -585,7 +578,7 @@ private fun QandilWeatherApp() {
                     loading = loading,
                     status = status,
                     fetchedAt = data?.fetchedAt ?: weather?.fetchedAt ?: 0L,
-                    remainingMs = remainingMs,
+                    nextRefreshAt = nextRefreshAt,
                     hasData = data != null,
                     onRefresh = { refreshKey++ }
                 )
@@ -1523,7 +1516,7 @@ private fun PrecipitationChart(
                         )
                     }
                     Text(
-                        intervalMinutes?.let { "در $it دقیقه گذشته" } ?: "بازه اخیر سرویس",
+                        intervalMinutes?.let { "بازه اخیر · " + fa(it) + " دقیقه" } ?: "مدت بازه در داده موجود نیست",
                         color = Color.White.copy(alpha = .64f),
                         fontSize = 9.sp,
                         maxLines = 1
@@ -2143,10 +2136,18 @@ private fun LiveDataStatusBar(
     loading: Boolean,
     status: String,
     fetchedAt: Long,
-    remainingMs: Long,
+    nextRefreshAt: Long,
     hasData: Boolean,
     onRefresh: () -> Unit
 ) {
+    var statusClock by remember { mutableStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            statusClock = System.currentTimeMillis()
+            delay(1_000)
+        }
+    }
+    val remainingMs = (nextRefreshAt - statusClock).coerceAtLeast(0L)
     val minutes = remainingMs / 60_000L
     val seconds = (remainingMs % 60_000L) / 1_000L
     val countdown = String.format(Locale.US, "%02d:%02d", minutes, seconds)
