@@ -39,6 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -349,7 +351,9 @@ internal fun TopStatusIndicator(
                 }
             },
             enabled = !checking && visibilityAlpha >= 0.95f,
-            modifier = Modifier.size(40.dp)
+            modifier = Modifier.size(40.dp).semantics {
+                contentDescription = appDisplayText("وضعیت داده‌ها و به‌روزرسانی")
+            }
         ) {
             Box(Modifier.size(32.dp), contentAlignment = Alignment.Center) {
                 if (mode == TopStatusIndicatorMode.UPDATE_AVAILABLE && pulseOn) {
