@@ -131,6 +131,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           PR_URL: ${{ github.event.pull_request.html_url }}
         run: gh pr merge "$PR_URL" --squash --delete-branch
+      # A merge performed with GITHUB_TOKEN does not start push-triggered
+      # workflows. Dispatch the Quality Gate explicitly against the merged main.
+      - name: Start main-branch Quality Gate after merge
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPOSITORY: ${{ github.repository }}
+        run: gh workflow run qa.yml --repo "$REPOSITORY" --ref main
       - name: Start native APK release after merge
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
