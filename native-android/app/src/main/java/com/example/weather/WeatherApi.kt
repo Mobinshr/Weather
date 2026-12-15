@@ -1,7 +1,10 @@
 package com.example.weather
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,6 +15,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.math.roundToInt
 
 object WeatherApi {
@@ -166,34 +170,45 @@ object WeatherApi {
         KnownCitySearch.findExact(normalized)?.let { return@withContext listOf(it) }
         val queryKey = normalizeCitySearchText(normalized)
         val knownCity = KnownCitySearch.find(normalized)
-        val preferred = AppLanguage.apiLanguage(preferredLanguage)
-        val fallback = if (preferred == "en") "fa" else "en"
-        val languages = listOf(preferred, fallback, "fa", "en").distinct()
+        val languages = geocodingSearchLanguages(preferredLanguage)
         val merged = LinkedHashMap<String, CityPlace>()
         knownCity?.let { merged[it.cacheKey] = it }
         var hadSuccess = false
-        languages.forEach { language ->
-            runCatching {
-                val encoded = URLEncoder.encode(normalized, "UTF-8")
-                requestJson("https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=100&language=$language&format=json")
-            }.onSuccess { response ->
-                hadSuccess = true
-                val results = response.optJSONArray("results") ?: JSONArray()
-                for (index in 0 until results.length()) {
-                    val item = results.optJSONObject(index) ?: continue
-                    val lat = item.optDouble("latitude", Double.NaN)
-                    val lon = item.optDouble("longitude", Double.NaN)
-                    val name = item.optString("name").trim()
-                    if (name.isBlank() || !lat.isFinite() || !lon.isFinite()) continue
-                    val place = CityPlace(name, item.optString("admin1"), item.optString("country"), lat, lon)
-                    val old = merged[place.cacheKey]
-                    if (old == null || (old.name.none { it.code in 0x0600..0x06FF } && name.any { it.code in 0x0600..0x06FF })) {
-                        merged[place.cacheKey] = place
-                    }
+        var lastFailure: Exception? = null
+        for (language in languages) {
+            val encoded = URLEncoder.encode(normalized, "UTF-8")
+            val response = try {
+                requestJsonCancellable(
+                    "https://geocoding-api.open-meteo.com/v1/search?name=$encoded&count=100&language=$language&format=json",
+                    connectTimeoutMs = 5_000,
+                    readTimeoutMs = 7_000
+                )
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                if (lastFailure == null) lastFailure = error
+                continue
+            }
+            hadSuccess = true
+            val results = response.optJSONArray("results") ?: JSONArray()
+            for (index in 0 until results.length()) {
+                val item = results.optJSONObject(index) ?: continue
+                val lat = item.optDouble("latitude", Double.NaN)
+                val lon = item.optDouble("longitude", Double.NaN)
+                val name = item.optString("name").trim()
+                if (name.isBlank() || !lat.isFinite() || !lon.isFinite()) continue
+                val place = CityPlace(name, item.optString("admin1"), item.optString("country"), lat, lon)
+                val old = merged[place.cacheKey]
+                if (old == null || (old.name.none { it.code in 0x0600..0x06FF } && name.any { it.code in 0x0600..0x06FF })) {
+                    merged[place.cacheKey] = place
                 }
             }
+            // The second language is only a fallback when the preferred search is empty.
+            if (results.length() > 0) break
         }
-        if (!hadSuccess && knownCity == null) throw IOException("جستجوی شهرها در دسترس نیست")
+        if (!hadSuccess && knownCity == null) {
+            throw IOException("جستجوی شهرها در دسترس نیست", lastFailure)
+        }
         merged.values
             .sortedWith(compareByDescending<CityPlace> { place ->
                 val nameKey = normalizeCitySearchText(place.name)
@@ -250,7 +265,7 @@ object WeatherApi {
     suspend fun reverseGeocode(latitude: Double, longitude: Double, preferredLanguage: String = "fa"): CityPlace = withContext(Dispatchers.IO) {
         val url = "https://api.bigdatacloud.net/data/reverse-geocode-client" +
             "?latitude=$latitude&longitude=$longitude&localityLanguage=${AppLanguage.apiLanguage(preferredLanguage)}"
-        val result = requestJson(url)
+        val result = requestJsonCancellable(url)
         val name = sequenceOf(
             result.optString("city"),
             result.optString("locality"),
@@ -270,37 +285,98 @@ object WeatherApi {
         connectTimeoutMs: Int = 12_000,
         readTimeoutMs: Int = 18_000
     ): JSONObject {
+        val connection = openJsonConnection(address, connectTimeoutMs, readTimeoutMs)
+        return try {
+            readJsonResponse(connection)
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /**
+     * Executes a blocking HttpURLConnection request on Dispatchers.IO and disconnects it
+     * immediately when the awaiting coroutine is cancelled (for example, when search text changes).
+     */
+    internal suspend fun requestJsonCancellable(
+        address: String,
+        connectTimeoutMs: Int = 12_000,
+        readTimeoutMs: Int = 18_000
+    ): JSONObject = suspendCancellableCoroutine { continuation ->
+        val activeConnection = AtomicReference<HttpURLConnection?>(null)
+        continuation.invokeOnCancellation {
+            activeConnection.getAndSet(null)?.disconnect()
+        }
+        Dispatchers.IO.dispatch(continuation.context, Runnable {
+            if (!continuation.isActive) return@Runnable
+            var connection: HttpURLConnection? = null
+            try {
+                connection = openJsonConnection(address, connectTimeoutMs, readTimeoutMs)
+                activeConnection.set(connection)
+                if (!continuation.isActive) {
+                    activeConnection.compareAndSet(connection, null)
+                    connection.disconnect()
+                    return@Runnable
+                }
+                val result = readJsonResponse(connection)
+                if (continuation.isActive) {
+                    continuation.resumeWith(Result.success(result))
+                }
+            } catch (error: Throwable) {
+                if (continuation.isActive) {
+                    continuation.resumeWith(Result.failure(error))
+                }
+            } finally {
+                connection?.let {
+                    activeConnection.compareAndSet(it, null)
+                    it.disconnect()
+                }
+            }
+        })
+    }
+
+    private fun openJsonConnection(
+        address: String,
+        connectTimeoutMs: Int,
+        readTimeoutMs: Int
+    ): HttpURLConnection {
         val connection = URL(address).openConnection() as HttpURLConnection
         connection.requestMethod = "GET"
         connection.connectTimeout = connectTimeoutMs
         connection.readTimeout = readTimeoutMs
         connection.setRequestProperty("Accept", "application/json")
-        connection.setRequestProperty("User-Agent", "QandilNative/3.6.8")
-        try {
-            val status = connection.responseCode
-            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
-            val body = stream?.use { input ->
-                BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
-                    val output = StringBuilder()
-                    val buffer = CharArray(8192)
-                    while (true) {
-                        val count = reader.read(buffer)
-                        if (count < 0) break
-                        if (output.length + count > MAX_RESPONSE_CHARS) {
-                            throw IOException("پاسخ سرور بیش از حد بزرگ است")
-                        }
-                        output.append(buffer, 0, count)
-                    }
-                    output.toString()
-                }
-            }.orEmpty()
-            if (body.isBlank()) throw IOException("پاسخ خالی از سرور دریافت شد")
-            if (status !in 200..299) throw IOException("HTTP $status")
-            return JSONObject(body)
-        } finally {
-            connection.disconnect()
-        }
+        connection.setRequestProperty("User-Agent", "QandilNative/${BuildConfig.VERSION_NAME}")
+        return connection
     }
+
+    private fun readJsonResponse(connection: HttpURLConnection): JSONObject {
+        val status = connection.responseCode
+        val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+        val body = stream?.use { input ->
+            BufferedReader(InputStreamReader(input, Charsets.UTF_8)).use { reader ->
+                val output = StringBuilder()
+                val buffer = CharArray(8192)
+                while (true) {
+                    val count = reader.read(buffer)
+                    if (count < 0) break
+                    if (output.length + count > MAX_RESPONSE_CHARS) {
+                        throw IOException("پاسخ سرور بیش از حد بزرگ است")
+                    }
+                    output.append(buffer, 0, count)
+                }
+                output.toString()
+            }
+        }.orEmpty()
+        if (body.isBlank()) throw IOException("پاسخ خالی از سرور دریافت شد")
+        if (status !in 200..299) throw IOException("HTTP $status")
+        return JSONObject(body)
+    }
+}
+
+/** Primary geocoding language plus at most one fallback; Sorani uses the Persian API locale. */
+internal fun geocodingSearchLanguages(preferredLanguage: String): List<String> {
+    val preferred = AppLanguage.apiLanguage(preferredLanguage).ifBlank { "en" }
+    val fallback = if (preferred == "en") "fa" else "en"
+    return listOf(preferred, fallback).distinct()
 }
 
 /** Returns only finite JSON numbers; missing, null, and malformed values stay missing. */
