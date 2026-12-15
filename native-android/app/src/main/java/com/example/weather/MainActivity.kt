@@ -13,6 +13,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -106,6 +107,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -274,9 +276,13 @@ private fun QandilWeatherApp() {
                 onLocation = { lat, lon ->
                     scope.launch {
                         status = "در حال تشخیص شهر…"
-                        runCatching { WeatherApi.reverseGeocode(lat, lon, languageCode) }
-                            .onSuccess { onSelectManagedCity(it) }
-                            .onFailure { status = "شهر پیدا شد؛ دریافت نام آن ممکن نشد" }
+                        try {
+                            onSelectManagedCity(WeatherApi.reverseGeocode(lat, lon, languageCode))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            status = "شهر پیدا شد؛ دریافت نام آن ممکن نشد"
+                        }
                     }
                 },
                 onFailure = { status = "موقعیت GPS در دسترس نیست؛ دوباره تلاش کن" }
@@ -361,9 +367,13 @@ private fun QandilWeatherApp() {
         suggestions = emptyList()
         if (clean.length >= 2) {
             delay(350)
-            val results = runCatching {
+            val results = try {
                 WeatherApi.searchCities(clean, searchLanguage)
-            }.getOrDefault(emptyList())
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                emptyList()
+            }
             if (
                 requestGeneration == searchGeneration &&
                 query.trim() == clean &&
@@ -386,9 +396,13 @@ private fun QandilWeatherApp() {
             requestLastOrCurrentLocation(context,
                 onLocation = { lat, lon ->
                     scope.launch {
-                        runCatching { WeatherApi.reverseGeocode(lat, lon, languageCode) }
-                            .onSuccess { onSelectManagedCity(it) }
-                            .onFailure { status = "نام شهر از موقعیت پیدا نشد" }
+                        try {
+                            onSelectManagedCity(WeatherApi.reverseGeocode(lat, lon, languageCode))
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            status = "نام شهر از موقعیت پیدا نشد"
+                        }
                     }
                 },
                 onFailure = { status = "موقعیت GPS در دسترس نیست" }
@@ -2331,23 +2345,9 @@ private fun requestLastOrCurrentLocation(
         return
     }
 
-    val now = System.currentTimeMillis()
-    val recent = providers.mapNotNull { provider ->
-        runCatching { manager.getLastKnownLocation(provider) }.getOrNull()
-    }.filter { location ->
-        val age = now - location.time
-        age in 0..(5 * 60 * 1000L) &&
-            location.latitude.isFinite() &&
-            location.longitude.isFinite() &&
-            location.latitude in -90.0..90.0 &&
-            location.longitude in -180.0..180.0
-    }.maxByOrNull { it.time }
-
-    if (recent != null) {
-        onLocation(recent.latitude, recent.longitude)
-        return
-    }
-
+    // BigDataCloud's free client endpoint only permits the calling device's live location.
+    // Ignore cached fixes and accept only a fix generated after this request began.
+    val requestStartedElapsedNanos = SystemClock.elapsedRealtimeNanos()
     var completed = false
     var locationListener: LocationListener? = null
     fun removeLocationUpdates() {
@@ -2358,6 +2358,11 @@ private fun requestLastOrCurrentLocation(
         override fun onLocationChanged(location: Location) {
             if (completed) return
             if (
+                !isFreshLocationFix(
+                    locationElapsedRealtimeNanos = location.elapsedRealtimeNanos,
+                    requestStartedElapsedRealtimeNanos = requestStartedElapsedNanos,
+                    nowElapsedRealtimeNanos = SystemClock.elapsedRealtimeNanos()
+                ) ||
                 !location.latitude.isFinite() ||
                 !location.longitude.isFinite() ||
                 location.latitude !in -90.0..90.0 ||
