@@ -21,7 +21,7 @@ data class ModelDailyValues(
  *
  * 180-day back-testing against gridded reanalysis showed lower temperature MAE
  * for ICON on days 1-4 and ECMWF on day 7. ECMWF also improved precipitation
- * amount MAE and wet-day F1 on days 2, 4, 6 and 7.
+ * amount MAE and wet-day F1 on days 2, 4, 5, 6 and 7.
  *
  * Best Match remains the fallback for missing model data, other forecast fields,
  * and all other locations.
