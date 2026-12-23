@@ -864,7 +864,9 @@ private fun SettingsScreen(
                     expanded = true)
                 SettingsChoiceRow("نمایش اعداد", if (persianDigits) "fa" else "en",
                     listOf("fa" to "فارسی ۱۲۳", "en" to "لاتین 123"),
-                    { onPersianDigitsChange(it == "fa") }, expanded = true)
+                    { onPersianDigitsChange(it == "fa") },
+                    expanded = true,
+                    preserveOptionDigits = true)
                 SettingsChoiceRow("قالب ساعت", if (use24Hour) "24" else "12",
                     listOf("24" to "۲۴ ساعته", "12" to "۱۲ ساعته"),
                     { on24HourChange(it == "24") }, expanded = true)
@@ -1119,7 +1121,8 @@ private fun SettingsChoiceRow(
     options: List<Pair<String, String>>,
     onSelect: (String) -> Unit,
     expanded: Boolean = false,
-    expandedColumns: Int = 4
+    expandedColumns: Int = 4,
+    preserveOptionDigits: Boolean = false
 ) {
     Column(Modifier.fillMaxWidth().padding(vertical = 7.dp)) {
         Text(title, color = Color.White.copy(alpha = 0.80f), fontSize = 12.sp)
@@ -1140,7 +1143,8 @@ private fun SettingsChoiceRow(
                                 selected = value == selected,
                                 onClick = { onSelect(value) },
                                 modifier = Modifier.weight(1f).defaultMinSize(minHeight = 48.dp),
-                                large = true
+                                large = true,
+                                preserveDigits = preserveOptionDigits
                             )
                         }
                     }
@@ -1157,7 +1161,8 @@ private fun SettingsChoiceRow(
                         sample = "",
                         selected = value == selected,
                         onClick = { onSelect(value) },
-                        modifier = Modifier
+                        modifier = Modifier,
+                        preserveDigits = preserveOptionDigits
                     )
                 }
             }
@@ -1210,7 +1215,8 @@ private fun NumberStyleChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    large: Boolean = false
+    large: Boolean = false,
+    preserveDigits: Boolean = false
 ) {
     val shape = RoundedCornerShape(12.dp)
     Row(
@@ -1234,14 +1240,14 @@ private fun NumberStyleChip(
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            faTime(label),
+            formatSettingsOptionLabel(label, preserveDigits),
             color = Color.White.copy(alpha = 0.90f),
             fontSize = if (large) 12.sp else 10.sp,
             textAlign = TextAlign.Center,
             maxLines = 1
         )
         if (sample.isNotEmpty()) Text(
-            faTime(sample),
+            formatSettingsOptionLabel(sample, preserveDigits),
             color = Color.White,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
@@ -1835,73 +1841,163 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                 }
 
                 if (showGraph) {
+                    val highColor = Color(0xFFFFC56F)
+                    val lowColor = Color(0xFF8FD9FF)
                     Row(
-                        Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 4.dp),
+                        Modifier.fillMaxWidth().padding(top = 9.dp, bottom = 7.dp),
                         horizontalArrangement = Arrangement.End,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFFFD18B)))
-                        Text(" بیشینه", color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
-                        Spacer(Modifier.width(12.dp))
-                        Box(Modifier.size(7.dp).clip(CircleShape).background(Color(0xFFB9E4FF)))
-                        Text(" کمینه", color = Color.White.copy(alpha = 0.72f), fontSize = 10.sp)
+                        Row(
+                            Modifier.clip(RoundedCornerShape(20.dp))
+                                .background(Color(0x33FFC56F))
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(highColor))
+                            Text(" بیشینه", color = Color.White.copy(alpha = 0.86f), fontSize = 10.sp)
+                        }
+                        Spacer(Modifier.width(7.dp))
+                        Row(
+                            Modifier.clip(RoundedCornerShape(20.dp))
+                                .background(Color(0x333DA9E8))
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.size(7.dp).clip(CircleShape).background(lowColor))
+                            Text(" کمینه", color = Color.White.copy(alpha = 0.86f), fontSize = 10.sp)
+                        }
                     }
-                    val graphHeight = 136.dp
-                    val graphMin = visibleDays.minOf { it.minTemperature } - 1.0
-                    val graphMax = visibleDays.maxOf { it.maxTemperature } + 1.0
+
+                    val graphHeight = 158.dp
+                    val graphMin = visibleDays.minOf { it.minTemperature } - 2.0
+                    val graphMax = visibleDays.maxOf { it.maxTemperature } + 2.0
                     val graphSpan = (graphMax - graphMin).coerceAtLeast(2.0)
-                    val graphTop = 18.dp
-                    val graphBottom = 114.dp
+                    val graphTop = 23.dp
+                    val graphBottom = 132.dp
                     fun labelY(value: Double): androidx.compose.ui.unit.Dp =
                         graphBottom - ((graphBottom - graphTop) * ((value - graphMin) / graphSpan).toFloat())
 
                     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-                        BoxWithConstraints(Modifier.width(contentWidth).height(graphHeight)) {
+                        BoxWithConstraints(
+                            Modifier.width(contentWidth).height(graphHeight)
+                                .clip(RoundedCornerShape(17.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color(0xFF21354A).copy(alpha = 0.82f),
+                                            Color(0xFF17283B).copy(alpha = 0.96f)
+                                        )
+                                    )
+                                )
+                                .border(1.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(17.dp))
+                        ) {
                             Canvas(Modifier.fillMaxSize()) {
-                                val left = 5.dp.toPx()
-                                val right = size.width - 5.dp.toPx()
                                 val top = graphTop.toPx()
-                                val bottom = size.height - 22.dp.toPx()
+                                val bottom = size.height - 25.dp.toPx()
+                                val columnWidth = dayColumnWidth.toPx()
                                 fun yFor(value: Double): Float =
                                     bottom - (((value - graphMin) / graphSpan).toFloat() * (bottom - top))
+
                                 val highPoints = visibleDays.mapIndexed { index, day ->
-                                    Offset(left + (right - left) * (index + 0.5f) / visibleDays.size, yFor(day.maxTemperature))
+                                    Offset(columnWidth * (index + 0.5f), yFor(day.maxTemperature))
                                 }
                                 val lowPoints = visibleDays.mapIndexed { index, day ->
-                                    Offset(left + (right - left) * (index + 0.5f) / visibleDays.size, yFor(day.minTemperature))
+                                    Offset(columnWidth * (index + 0.5f), yFor(day.minTemperature))
                                 }
+
                                 repeat(4) { index ->
                                     val y = top + (bottom - top) * index / 3f
-                                    drawLine(Color.White.copy(alpha = 0.16f), Offset(left, y), Offset(right, y), 1.dp.toPx())
+                                    drawLine(
+                                        Color.White.copy(alpha = if (index == 3) 0.18f else 0.10f),
+                                        Offset(10.dp.toPx(), y),
+                                        Offset(size.width - 10.dp.toPx(), y),
+                                        1.dp.toPx()
+                                    )
                                 }
-                                fun drawSeries(points: List<Offset>, color: Color) {
+
+                                val rangeArea = Path().apply {
+                                    moveTo(highPoints.first().x, highPoints.first().y)
+                                    highPoints.drop(1).forEach { lineTo(it.x, it.y) }
+                                    lowPoints.asReversed().forEach { lineTo(it.x, it.y) }
+                                    close()
+                                }
+                                drawPath(
+                                    path = rangeArea,
+                                    brush = Brush.verticalGradient(
+                                        colors = listOf(
+                                            highColor.copy(alpha = 0.17f),
+                                            Color(0xFF8ABCEB).copy(alpha = 0.11f),
+                                            lowColor.copy(alpha = 0.20f)
+                                        ),
+                                        startY = top,
+                                        endY = bottom
+                                    )
+                                )
+
+                                // A slim vertical range bar makes each day's min/max
+                                // immediately readable, even when the trend lines are close.
+                                highPoints.zip(lowPoints).forEach { (highPoint, lowPoint) ->
+                                    drawLine(
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(highColor, lowColor),
+                                            startY = highPoint.y,
+                                            endY = lowPoint.y
+                                        ),
+                                        start = highPoint,
+                                        end = lowPoint,
+                                        strokeWidth = 5.dp.toPx(),
+                                        cap = StrokeCap.Round
+                                    )
+                                }
+
+                                fun smoothLine(points: List<Offset>): Path = Path().apply {
+                                    if (points.isEmpty()) return@apply
+                                    moveTo(points.first().x, points.first().y)
+                                    for (index in 0 until points.lastIndex) {
+                                        val current = points[index]
+                                        val next = points[index + 1]
+                                        val midX = (current.x + next.x) / 2f
+                                        cubicTo(midX, current.y, midX, next.y, next.x, next.y)
+                                    }
+                                }
+
+                                fun drawTrend(points: List<Offset>, color: Color) {
                                     if (points.size < 2) return
-                                    val line = Path().apply {
-                                        moveTo(points.first().x, points.first().y)
-                                        points.drop(1).forEach { lineTo(it.x, it.y) }
-                                    }
-                                    drawPath(line, color, style = Stroke(width = 2.7.dp.toPx(), cap = StrokeCap.Round))
+                                    val path = smoothLine(points)
+                                    drawPath(
+                                        path,
+                                        color.copy(alpha = 0.22f),
+                                        style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round)
+                                    )
+                                    drawPath(
+                                        path,
+                                        color,
+                                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                                    )
                                     points.forEach { point ->
-                                        drawCircle(color.copy(alpha = 0.23f), 7.dp.toPx(), point)
-                                        drawCircle(color, 3.dp.toPx(), point)
+                                        drawCircle(color.copy(alpha = 0.18f), 8.dp.toPx(), point)
+                                        drawCircle(color, 3.2.dp.toPx(), point)
+                                        drawCircle(Color(0xFF14263A), 1.25.dp.toPx(), point)
                                     }
                                 }
-                                drawSeries(highPoints, Color(0xFFFFD18B))
-                                drawSeries(lowPoints, Color(0xFFB9E4FF))
+
+                                drawTrend(highPoints, highColor)
+                                drawTrend(lowPoints, lowColor)
                             }
 
                             Text(
                                 if (temperatureUnit == "f") "°F" else "°C",
-                                color = Color.White.copy(alpha = 0.62f),
+                                color = Color.White.copy(alpha = 0.58f),
                                 fontSize = 9.sp,
-                                modifier = Modifier.align(Alignment.TopStart).padding(start = 5.dp)
+                                modifier = Modifier.align(Alignment.TopStart).padding(start = 9.dp, top = 7.dp)
                             )
 
                             visibleDays.forEachIndexed { index, day ->
-                                val labelX = dayColumnWidth * (index + 0.5f) - 24.dp
+                                val labelX = dayColumnWidth * (index + 0.5f) - 22.dp
                                 Text(
                                     formattedDecimal(temperatureInUnit(day.maxTemperature, temperatureUnit), 0),
-                                    color = Color(0xFFFFD18B),
+                                    color = highColor,
                                     fontSize = 9.sp,
                                     lineHeight = 10.sp,
                                     fontWeight = FontWeight.Bold,
@@ -1909,15 +2005,16 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                                     maxLines = 1,
                                     modifier = Modifier.offset(
                                         x = labelX,
-                                        y = (labelY(day.maxTemperature) - 16.dp).coerceAtLeast(1.dp)
-                                    ).width(48.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFF302B25).copy(alpha = 0.94f))
-                                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                                        y = (labelY(day.maxTemperature) - 18.dp).coerceAtLeast(2.dp)
+                                    ).width(44.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF483A2B).copy(alpha = 0.96f))
+                                        .border(1.dp, highColor.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 2.dp, vertical = 3.dp)
                                 )
                                 Text(
                                     formattedDecimal(temperatureInUnit(day.minTemperature, temperatureUnit), 0),
-                                    color = Color(0xFFB9E4FF),
+                                    color = lowColor,
                                     fontSize = 9.sp,
                                     lineHeight = 10.sp,
                                     fontWeight = FontWeight.Bold,
@@ -1925,11 +2022,12 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                                     maxLines = 1,
                                     modifier = Modifier.offset(
                                         x = labelX,
-                                        y = (labelY(day.minTemperature) + 4.dp).coerceAtMost(graphHeight - 16.dp)
-                                    ).width(48.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xFF1C2C38).copy(alpha = 0.96f))
-                                        .padding(horizontal = 2.dp, vertical = 2.dp)
+                                        y = (labelY(day.minTemperature) + 5.dp).coerceAtMost(graphHeight - 20.dp)
+                                    ).width(44.dp)
+                                        .clip(RoundedCornerShape(8.dp))
+                                        .background(Color(0xFF1E394D).copy(alpha = 0.97f))
+                                        .border(1.dp, lowColor.copy(alpha = 0.20f), RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 2.dp, vertical = 3.dp)
                                 )
                             }
                         }
@@ -2306,6 +2404,9 @@ private fun faTime(value: String): String {
 }
 
 private fun fa(value: Int): String = faTime(value.toString())
+
+internal fun formatSettingsOptionLabel(value: String, preserveDigits: Boolean): String =
+    if (preserveDigits) value else faTime(value)
 
 private fun formatClock(date: Date): String {
     val pattern = if (NumberDisplay.use24HourClock) "HH:mm" else "hh:mm a"
