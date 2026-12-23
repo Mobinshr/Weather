@@ -1942,7 +1942,7 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                                         brush = Brush.verticalGradient(
                                             colors = listOf(highColor, lowColor),
                                             startY = highPoint.y,
-                                            endY = lowPoint.y
+                                            endY = maxOf(lowPoint.y, highPoint.y + 1f)
                                         ),
                                         start = highPoint,
                                         end = lowPoint,
