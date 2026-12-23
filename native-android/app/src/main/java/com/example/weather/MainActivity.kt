@@ -2295,12 +2295,14 @@ private fun WeatherMetric(
         }
         Text(value, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
         Text(note, color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
-        IndexGradientBar(
-            value = indicatorValue,
-            maximum = indicatorMaximum,
-            colorStops = indicatorColorStops,
-            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
-        )
+        if (indicatorColorStops.size >= 2) {
+            IndexGradientBar(
+                value = indicatorValue,
+                maximum = indicatorMaximum,
+                colorStops = indicatorColorStops,
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+            )
+        }
     }
 }
 
