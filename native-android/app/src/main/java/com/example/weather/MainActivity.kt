@@ -2007,10 +2007,6 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                                         x = labelX,
                                         y = (labelY(day.maxTemperature) - 18.dp).coerceAtLeast(2.dp)
                                     ).width(44.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF483A2B).copy(alpha = 0.96f))
-                                        .border(1.dp, highColor.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 2.dp, vertical = 3.dp)
                                 )
                                 Text(
                                     formattedDecimal(temperatureInUnit(day.minTemperature, temperatureUnit), 0),
@@ -2024,10 +2020,6 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                                         x = labelX,
                                         y = (labelY(day.minTemperature) + 5.dp).coerceAtMost(graphHeight - 20.dp)
                                     ).width(44.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color(0xFF1E394D).copy(alpha = 0.97f))
-                                        .border(1.dp, lowColor.copy(alpha = 0.20f), RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 2.dp, vertical = 3.dp)
                                 )
                             }
                         }
