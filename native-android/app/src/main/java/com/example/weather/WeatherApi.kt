@@ -59,7 +59,14 @@ object WeatherApi {
             .takeIf { it.isFinite() && it >= 0.0 }
         val currentPrecipitationIntervalSeconds = current.optInt("interval", 0)
             .takeIf { it > 0 }
-        val reportedWeatherCode = current.optInt("weather_code")
+        val reportedWeatherCode = current.optInt("weather_code", -1)
+        require(reportedWeatherCode in 0..99) { "کد وضعیت هوای فعلی در پاسخ سرویس معتبر نیست" }
+        val currentHumidity = current.optDouble("relative_humidity_2m", Double.NaN)
+        val currentWindSpeed = current.optDouble("wind_speed_10m", Double.NaN)
+        val currentPressure = current.optDouble("pressure_msl", Double.NaN)
+        require(currentHumidity.isFinite()) { "رطوبت فعلی در پاسخ سرویس معتبر نیست" }
+        require(currentWindSpeed.isFinite() && currentWindSpeed >= 0.0) { "سرعت باد فعلی در پاسخ سرویس معتبر نیست" }
+        require(currentPressure.isFinite()) { "فشار فعلی در پاسخ سرویس معتبر نیست" }
         val recentRainMm = current.optDouble("rain", 0.0).coerceAtLeast(0.0) +
             current.optDouble("showers", 0.0).coerceAtLeast(0.0)
         // Prefer recent measured precipitation over a clear/cloudy code when the model disagrees.
@@ -139,6 +146,8 @@ object WeatherApi {
         require(currentTemperature.isFinite()) { "دمای فعلی در پاسخ سرویس معتبر نیست" }
         require(hourly.isNotEmpty()) { "پیش‌بینی ساعتی معتبر از سرویس دریافت نشد" }
         require(daily.isNotEmpty()) { "پیش‌بینی روزانه معتبر از سرویس دریافت نشد" }
+        val currentTime = current.optString("time").takeIf { it.isNotBlank() }
+            ?: throw IOException("زمان محلی فعلی در پاسخ سرویس موجود نیست")
 
         val snapshot = WeatherSnapshot(
             city = city,
@@ -146,14 +155,12 @@ object WeatherApi {
             feelsLike = current.optDouble("apparent_temperature", currentTemperature).let {
                 if (it.isFinite()) it else currentTemperature
             },
-            humidity = current.optDouble("relative_humidity_2m", 0.0).let {
-                if (it.isFinite()) it.roundToInt().coerceIn(0, 100) else 0
-            },
-            windSpeed = current.optDouble("wind_speed_10m", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
-            pressure = current.optDouble("pressure_msl", 0.0).let { if (it.isFinite()) it else 0.0 },
+            humidity = currentHumidity.roundToInt().coerceIn(0, 100),
+            windSpeed = currentWindSpeed,
+            pressure = currentPressure,
             weatherCode = weatherCode,
             isDay = current.optInt("is_day", 1) == 1,
-            currentTime = current.optString("time"),
+            currentTime = currentTime,
             airQuality = aqi,
             hourly = hourly,
             daily = adjustedDaily,
