@@ -68,7 +68,7 @@ class PiranshahrForecastBlendTest {
         listOf(0, 2).forEach { index ->
             assertEquals(base[index].rainProbability, result[index].rainProbability)
             assertEquals(base[index].weatherCode, result[index].weatherCode)
-            assertEquals(base[index].precipitationSumMm, result[index].precipitationSumMm!!, 0.0)
+            assertEquals(base[index].precipitationSumMm!!, result[index].precipitationSumMm!!, 0.0)
         }
     }
 
