@@ -29,26 +29,26 @@ object WeatherApi {
             "&timezone=auto&forecast_days=7"
 
         // Fetch the baseline and independent data sources concurrently.
-        val forecastRequest = async { requestJson(forecastUrl) }
+        val forecastRequest = async { requestJsonCancellable(forecastUrl) }
         val usePiranshahrBlend = PiranshahrForecastBlend.isPiranshahr(city)
         val iconModelRequest = if (usePiranshahrBlend) async {
-            runCatching {
-                requestJson("$forecastUrl&models=icon_global", connectTimeoutMs = 5_000, readTimeoutMs = 7_000)
-            }.getOrNull()
+            optionalRequest {
+                requestJsonCancellable("$forecastUrl&models=icon_global", connectTimeoutMs = 5_000, readTimeoutMs = 7_000)
+            }
         } else null
         val ecmwfModelRequest = if (usePiranshahrBlend) async {
-            runCatching {
-                requestJson("$forecastUrl&models=ecmwf_ifs025", connectTimeoutMs = 5_000, readTimeoutMs = 7_000)
-            }.getOrNull()
+            optionalRequest {
+                requestJsonCancellable("$forecastUrl&models=ecmwf_ifs025", connectTimeoutMs = 5_000, readTimeoutMs = 7_000)
+            }
         } else null
         val airQualityRequest = async {
-            runCatching {
-                requestJson(
+            optionalRequest {
+                requestJsonCancellable(
                     "https://air-quality-api.open-meteo.com/v1/air-quality" +
                         "?latitude=${city.latitude}&longitude=${city.longitude}&current=european_aqi&timezone=auto"
                 ).getJSONObject("current").optDouble("european_aqi")
                     .takeIf { it.isFinite() }?.roundToInt()
-            }.getOrNull()
+            }
         }
         val json = forecastRequest.await()
         val aqi = airQualityRequest.await()
@@ -85,7 +85,7 @@ object WeatherApi {
             val temperature = temperatures.finiteDoubleAt(index) ?: return@mapNotNull null
             val probability = probabilities.finiteDoubleAt(index) ?: return@mapNotNull null
             val code = codes.finiteDoubleAt(index)?.roundToInt() ?: return@mapNotNull null
-            val precipitationMm = precipitation.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0
+            val precipitationMm = precipitation.finiteDoubleAt(index)?.coerceAtLeast(0.0)
             HourForecast(time, temperature, probability.roundToInt().coerceIn(0, 100), code, precipitationMm)
         }
 
@@ -120,10 +120,10 @@ object WeatherApi {
                 uvIndex = uvIndex,
                 sunrise = sunrise,
                 sunset = sunset,
-                precipitationSumMm = precipitationSums.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0,
-                rainSumMm = rainSums.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0,
-                showersSumMm = showersSums.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0,
-                precipitationHours = precipitationHours.finiteDoubleAt(index)?.coerceIn(0.0, 24.0) ?: 0.0
+                precipitationSumMm = precipitationSums.finiteDoubleAt(index)?.coerceAtLeast(0.0),
+                rainSumMm = rainSums.finiteDoubleAt(index)?.coerceAtLeast(0.0),
+                showersSumMm = showersSums.finiteDoubleAt(index)?.coerceAtLeast(0.0),
+                precipitationHours = precipitationHours.finiteDoubleAt(index)?.coerceIn(0.0, 24.0)
             )
         }
 
@@ -158,7 +158,8 @@ object WeatherApi {
             hourly = hourly,
             daily = adjustedDaily,
             currentPrecipitationMm = currentPrecipitationMm,
-            currentPrecipitationIntervalSeconds = currentPrecipitationIntervalSeconds
+            currentPrecipitationIntervalSeconds = currentPrecipitationIntervalSeconds,
+            timezone = json.optString("timezone").takeIf { it.isNotBlank() } ?: java.util.TimeZone.getDefault().id
         )
         snapshot
     }
@@ -224,6 +225,16 @@ object WeatherApi {
     }
 
     private fun normalizeCitySearchText(value: String): String = KnownCitySearch.normalize(value)
+
+    private suspend fun <T> optionalRequest(block: suspend () -> T): T? {
+        return try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun parseModelDailyValues(json: JSONObject?): Map<String, ModelDailyValues> {
         val daily = json?.optJSONObject("daily") ?: return emptyMap()
