@@ -653,6 +653,24 @@ private fun QandilWeatherApp() {
                 Brush.verticalGradient(listOf(palette.top, backgroundMiddle, palette.bottom))
             )
         ) {
+            Box(
+                Modifier.align(Alignment.TopEnd)
+                    .offset(x = 94.dp, y = (-74).dp)
+                    .size(250.dp)
+                    .background(
+                        Brush.radialGradient(listOf(Color.White.copy(alpha = 0.105f), Color.Transparent)),
+                        CircleShape
+                    )
+            )
+            Box(
+                Modifier.align(Alignment.BottomStart)
+                    .offset(x = (-112).dp, y = 116.dp)
+                    .size(290.dp)
+                    .background(
+                        Brush.radialGradient(listOf(palette.bottom.copy(alpha = 0.32f), Color.Transparent)),
+                        CircleShape
+                    )
+            )
             Column(
                 Modifier.fillMaxSize().verticalScroll(rememberScrollState())
                     .padding(horizontal = 14.dp).padding(top = 8.dp, bottom = 16.dp)
@@ -749,10 +767,15 @@ private fun QandilWeatherApp() {
                             Column(
                                 Modifier.align(Alignment.TopStart)
                                     .padding(start = 18.dp, top = 42.dp)
-                                    .width(174.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .background(Color(0xF222252B))
-                                    .padding(horizontal = 13.dp, vertical = 4.dp)
+                                    .width(184.dp)
+                                    .clip(RoundedCornerShape(20.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(Color(0xF22B3F58), Color(0xF218293D))
+                                        )
+                                    )
+                                    .border(1.dp, Color.White.copy(alpha = 0.15f), RoundedCornerShape(20.dp))
+                                    .padding(horizontal = 14.dp, vertical = 6.dp)
                             ) {
                                 Row(
                                     Modifier.fillMaxWidth().clickable {
@@ -789,18 +812,18 @@ private fun QandilWeatherApp() {
 
 @Composable
 private fun WeatherSectionDivider() {
-    Box(
-        Modifier.fillMaxWidth()
-            .padding(vertical = 10.dp)
-            .height(1.dp)
-            .background(Color.White.copy(alpha = 0.30f))
-    )
+    Spacer(Modifier.height(6.dp))
 }
 
 @Composable
 private fun MenuLauncher(onClick: () -> Unit) {
+    val shape = CircleShape
     Box(
-        Modifier.padding(start = 4.dp).size(40.dp).clickable(onClick = onClick),
+        Modifier.padding(start = 4.dp).size(42.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.10f))
+            .border(1.dp, Color.White.copy(alpha = 0.17f), shape)
+            .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         FourSquareMenuGlyph()
@@ -1196,8 +1219,13 @@ private fun SettingsToggleRow(
     enabled: Boolean,
     onChange: (Boolean) -> Unit
 ) {
+    val shape = RoundedCornerShape(16.dp)
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 9.dp, horizontal = 4.dp),
+        Modifier.fillMaxWidth().padding(vertical = 4.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.045f))
+            .border(1.dp, Color.White.copy(alpha = 0.075f), shape)
+            .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f).padding(end = 10.dp)) {
@@ -1339,8 +1367,17 @@ private fun WeatherHero(
     val high = today?.maxTemperature?.roundToInt()
     val low = today?.minTemperature?.roundToInt()
 
+    val heroShape = RoundedCornerShape(30.dp)
     Column(
-        Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 14.dp),
+        Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 12.dp)
+            .clip(heroShape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.12f), Color.White.copy(alpha = 0.045f))
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.16f), heroShape)
+            .padding(horizontal = 18.dp, vertical = 18.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Row(
@@ -1370,16 +1407,23 @@ private fun WeatherHero(
             )
         }
 
-        Text(
-            weatherIcon(data.weatherCode),
-            fontSize = 72.sp,
-            modifier = Modifier.padding(top = 9.dp, bottom = 2.dp)
-        )
+        Box(
+            Modifier.padding(top = 7.dp).size(112.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = 0.16f), Color.Transparent)
+                    ),
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(weatherIcon(data.weatherCode), fontSize = 72.sp)
+        }
         Text(
             formatTemperature(data.temperature, temperatureUnit),
             color = Color.White,
-            fontSize = 88.sp,
-            lineHeight = 92.sp,
+            fontSize = 84.sp,
+            lineHeight = 88.sp,
             fontWeight = FontWeight.ExtraLight
         )
         if (showDescription) {
@@ -1402,12 +1446,23 @@ private fun WeatherHero(
 
         if (showDailyRange && high != null && low != null) {
             Row(
-                Modifier.padding(top = 13.dp),
-                horizontalArrangement = Arrangement.spacedBy(22.dp),
+                Modifier.padding(top = 14.dp)
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(Color.White.copy(alpha = 0.075f))
+                    .border(1.dp, Color.White.copy(alpha = 0.10f), RoundedCornerShape(18.dp))
+                    .padding(horizontal = 14.dp, vertical = 9.dp),
+                horizontalArrangement = Arrangement.spacedBy(18.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text("بیشینه  " + formatTemperature(high.toDouble(), temperatureUnit), color = Color(0xFFFFD18B), fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                Text("کمینه  " + formatTemperature(low.toDouble(), temperatureUnit), color = Color(0xFFB9E4FF), fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("بیشینه", color = Color(0xFFFFD18B).copy(alpha = 0.82f), fontSize = 10.sp)
+                    Text(formatTemperature(high.toDouble(), temperatureUnit), color = Color(0xFFFFD18B), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
+                Box(Modifier.width(1.dp).height(28.dp).background(Color.White.copy(alpha = 0.14f)))
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("کمینه", color = Color(0xFFB9E4FF).copy(alpha = 0.82f), fontSize = 10.sp)
+                    Text(formatTemperature(low.toDouble(), temperatureUnit), color = Color(0xFFB9E4FF), fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
+                }
             }
         }
     }
@@ -1415,16 +1470,40 @@ private fun WeatherHero(
 
 @Composable
 private fun WeatherCard(title: String, content: @Composable () -> Unit) {
+    val shape = RoundedCornerShape(24.dp)
     Column(
-        Modifier.fillMaxWidth().padding(top = 18.dp)
+        Modifier.fillMaxWidth().padding(top = 8.dp)
+            .clip(shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color.White.copy(alpha = 0.105f), Color.White.copy(alpha = 0.045f))
+                )
+            )
+            .border(1.dp, Color.White.copy(alpha = 0.13f), shape)
+            .padding(horizontal = 15.dp, vertical = 15.dp)
     ) {
-        Text(
-            faTime(title),
-            color = Color.White,
-            fontSize = 15.sp,
-            fontWeight = FontWeight.SemiBold
-        )
-        Spacer(Modifier.height(10.dp))
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                Modifier.size(width = 4.dp, height = 18.dp)
+                    .clip(CircleShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFFB9E4FF), Color(0xFFFFD18B))
+                        )
+                    )
+            )
+            Text(
+                faTime(title),
+                modifier = Modifier.padding(start = 9.dp),
+                color = Color.White,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
+        Spacer(Modifier.height(13.dp))
         content()
     }
 }
@@ -1760,8 +1839,22 @@ private fun HourlyForecast(hours: List<HourForecast>, temperatureUnit: String = 
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             hours.forEachIndexed { index, hour ->
+                val tileShape = RoundedCornerShape(18.dp)
                 Column(
-                    Modifier.width(62.dp).padding(horizontal = 6.dp, vertical = 8.dp),
+                    Modifier.width(68.dp)
+                        .clip(tileShape)
+                        .background(
+                            if (index == 0) Color(0xFFB9E4FF).copy(alpha = 0.18f)
+                            else Color.White.copy(alpha = 0.045f),
+                            tileShape
+                        )
+                        .border(
+                            1.dp,
+                            if (index == 0) Color(0xFFB9E4FF).copy(alpha = 0.28f)
+                            else Color.White.copy(alpha = 0.075f),
+                            tileShape
+                        )
+                        .padding(horizontal = 4.dp, vertical = 9.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -1800,8 +1893,22 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
             Column(Modifier.horizontalScroll(rememberScrollState())) {
                 Row(Modifier.width(contentWidth)) {
                     visibleDays.forEachIndexed { index, day ->
+                        val dayShape = RoundedCornerShape(18.dp)
                         Column(
-                            Modifier.width(dayColumnWidth).padding(horizontal = 3.dp, vertical = 5.dp),
+                            Modifier.width(dayColumnWidth).padding(horizontal = 3.dp, vertical = 5.dp)
+                                .clip(dayShape)
+                                .background(
+                                    if (index == 0) Color(0xFFFFD18B).copy(alpha = 0.13f)
+                                    else Color.White.copy(alpha = 0.045f),
+                                    dayShape
+                                )
+                                .border(
+                                    1.dp,
+                                    if (index == 0) Color(0xFFFFD18B).copy(alpha = 0.22f)
+                                    else Color.White.copy(alpha = 0.07f),
+                                    dayShape
+                                )
+                                .padding(horizontal = 3.dp, vertical = 8.dp),
                             horizontalAlignment = Alignment.CenterHorizontally
                         ) {
                             Text(
@@ -2248,8 +2355,14 @@ private fun WeatherStats(data: WeatherSnapshot, windUnit: String = "kmh", pressu
 
 @Composable
 private fun WeatherMetric(icon: String, label: String, value: String, note: String, modifier: Modifier = Modifier) {
+    val shape = RoundedCornerShape(19.dp)
     Column(
-        modifier.padding(horizontal = 5.dp, vertical = 9.dp),
+        modifier.padding(horizontal = 4.dp, vertical = 3.dp)
+            .clip(shape)
+            .background(Color.White.copy(alpha = 0.055f), shape)
+            .border(1.dp, Color.White.copy(alpha = 0.085f), shape)
+            .padding(horizontal = 12.dp, vertical = 12.dp)
+            .defaultMinSize(minHeight = 96.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
