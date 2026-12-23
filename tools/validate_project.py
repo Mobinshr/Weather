@@ -68,6 +68,11 @@ checks = {
         and "val precipitationMm: Double? = null" in models,
     "Sun path uses city timezone": "ZoneId.of(timezone)" in sun_path and "sunPathProgress(" in activity,
     "Sun marker respects physical left-to-right canvas coordinates": ".absoluteOffset(x = sunX, y = sunY)" in activity,
+    "Persian and Latin setting samples are independent of global digit preference": "preserveOptionDigits = true" in activity
+        and "formatSettingsOptionLabel(label, preserveDigits)" in activity
+        and "internal fun formatSettingsOptionLabel(value: String, preserveDigits: Boolean)" in activity,
+    "Weekly high/low chart has colored ranges and smooth trends": "highPoints.zip(lowPoints)" in activity
+        and "fun smoothLine(points: List<Offset>): Path" in activity,
     "GitHub release retention is capped at three": "latest three published releases" in workflow
         and "reverse | .[3:]" in workflow,
     "APK publishing is isolated from build permissions": "jobs:" in workflow
