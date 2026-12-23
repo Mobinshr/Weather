@@ -637,7 +637,7 @@ private fun QandilWeatherApp() {
             suggestions = suggestions,
             dataCurrent = isWeatherDataCurrent(
                 networkAvailable = isOnline,
-                fetchedAtMs = weather?.fetchedAt ?: 0L,
+                fetchedAtMs = data?.fetchedAt ?: 0L,
                 nowMs = statusClockMs,
                 maxAgeMs = refreshIntervalMs
             ),
