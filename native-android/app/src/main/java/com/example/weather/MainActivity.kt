@@ -84,6 +84,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -2232,8 +2233,18 @@ private fun WeatherStats(data: WeatherSnapshot, windUnit: String = "kmh", pressu
                 WeatherMetric("💨", "سرعت باد", formatWindSpeed(data.windSpeed, windUnit), windNote, Modifier.weight(1f))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                WeatherMetric("☀️", "شاخص UV", fa(uv.roundToInt()), uvLabel, Modifier.weight(1f))
-                WeatherMetric("🌬️", "کیفیت هوا", aqi?.let { fa(it) } ?: "—", aqiLabel, Modifier.weight(1f))
+                WeatherMetric(
+                    "☀️", "شاخص UV", fa(uv.roundToInt()), uvLabel, Modifier.weight(1f),
+                    indicatorValue = uv,
+                    indicatorMaximum = 11.0,
+                    indicatorColorStops = UV_INDEX_COLOR_STOPS
+                )
+                WeatherMetric(
+                    "🌬️", "کیفیت هوا", aqi?.let { fa(it) } ?: "—", aqiLabel, Modifier.weight(1f),
+                    indicatorValue = aqi?.toDouble(),
+                    indicatorMaximum = 100.0,
+                    indicatorColorStops = AIR_QUALITY_COLOR_STOPS
+                )
             }
             WeatherMetric(
                 "📊",
@@ -2246,8 +2257,34 @@ private fun WeatherStats(data: WeatherSnapshot, windUnit: String = "kmh", pressu
     }
 }
 
+private val UV_INDEX_COLOR_STOPS = listOf(
+    0.0f to Color(0xFF39C879),
+    (3f / 11f) to Color(0xFFF2D34F),
+    (6f / 11f) to Color(0xFFFF9B43),
+    (8f / 11f) to Color(0xFFF05B57),
+    1.0f to Color(0xFFB36BE8)
+)
+
+private val AIR_QUALITY_COLOR_STOPS = listOf(
+    0.0f to Color(0xFF35C875),
+    0.2f to Color(0xFF9BCB58),
+    0.4f to Color(0xFFE7D34D),
+    0.6f to Color(0xFFF39A43),
+    0.8f to Color(0xFFEB5D56),
+    1.0f to Color(0xFFB93F55)
+)
+
 @Composable
-private fun WeatherMetric(icon: String, label: String, value: String, note: String, modifier: Modifier = Modifier) {
+private fun WeatherMetric(
+    icon: String,
+    label: String,
+    value: String,
+    note: String,
+    modifier: Modifier = Modifier,
+    indicatorValue: Double? = null,
+    indicatorMaximum: Double = 100.0,
+    indicatorColorStops: List<Pair<Float, Color>> = emptyList()
+) {
     Column(
         modifier.padding(horizontal = 5.dp, vertical = 9.dp),
         verticalArrangement = Arrangement.Center
@@ -2258,6 +2295,56 @@ private fun WeatherMetric(icon: String, label: String, value: String, note: Stri
         }
         Text(value, color = Color.White, fontSize = 21.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 5.dp))
         Text(note, color = Color.White.copy(alpha = 0.58f), fontSize = 9.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 1.dp))
+        IndexGradientBar(
+            value = indicatorValue,
+            maximum = indicatorMaximum,
+            colorStops = indicatorColorStops,
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp)
+        )
+    }
+}
+
+@Composable
+private fun IndexGradientBar(
+    value: Double?,
+    maximum: Double,
+    colorStops: List<Pair<Float, Color>>,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier.height(13.dp)) {
+        val trackHeight = 4.dp.toPx()
+        val trackRadius = trackHeight / 2f
+        val centerY = size.height / 2f
+        val top = centerY - trackRadius
+
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.16f),
+            topLeft = Offset(0f, top),
+            size = Size(size.width, trackHeight),
+            cornerRadius = CornerRadius(trackRadius, trackRadius)
+        )
+
+        if (value != null && maximum > 0.0 && size.width > 0f && colorStops.size >= 2) {
+            drawRoundRect(
+                brush = Brush.horizontalGradient(colorStops = colorStops.toTypedArray()),
+                topLeft = Offset(0f, top),
+                size = Size(size.width, trackHeight),
+                cornerRadius = CornerRadius(trackRadius, trackRadius)
+            )
+
+            val markerRadius = 4.2.dp.toPx()
+            val progress = (value / maximum).coerceIn(0.0, 1.0).toFloat()
+            val markerX = markerRadius + progress * (size.width - markerRadius * 2f).coerceAtLeast(0f)
+            val markerCenter = Offset(markerX, centerY)
+
+            drawCircle(
+                color = Color(0x55304760),
+                radius = markerRadius + 1.2.dp.toPx(),
+                center = Offset(markerX, centerY + 0.5.dp.toPx())
+            )
+            drawCircle(color = Color.White, radius = markerRadius, center = markerCenter)
+            drawCircle(color = Color(0xFF243B52), radius = 1.55.dp.toPx(), center = markerCenter)
+        }
     }
 }
 
