@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import re
-import sys
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -47,11 +46,11 @@ workflow = (ROOT / ".github/workflows/build-apk.yml").read_text(encoding="utf-8"
 
 version_name = re.search(r"""\bversionName\s*=\s*["']([^"']+)["']""", gradle)
 version_code = re.search(r"""\bversionCode\s*=\s*(\d+)""", gradle)
+min_sdk = re.search(r"minSdk\s*=\s*(\d+)", gradle)
 checks = {
     "Native application ID remains stable": 'applicationId = "com.example.weather"' in gradle,
     "Android version metadata is valid": bool(version_name and version_code and int(version_code.group(1)) > 0),
-    "Minimum Android version is API 26 or newer": bool(re.search(r"minSdk\s*=\s*(\d+)", gradle))
-        and int(re.search(r"minSdk\s*=\s*(\d+)", gradle).group(1)) >= 26),
+    "Minimum Android version is API 26 or newer": bool(min_sdk and int(min_sdk.group(1)) >= 26),
     "Internet and network-state permissions are declared": {
         "android.permission.INTERNET",
         "android.permission.ACCESS_NETWORK_STATE",
