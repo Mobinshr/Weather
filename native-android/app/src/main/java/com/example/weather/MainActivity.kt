@@ -1563,15 +1563,17 @@ private fun PrecipitationChart(
         if (hours.isEmpty()) {
             Text("اطلاعات مقدار بارش در دسترس نیست", color = Color.White)
         } else {
-            val totalRain = hours.sumOf { it.precipitationMm.coerceAtLeast(0.0) }
-            val peakHour = hours.maxByOrNull { it.precipitationMm }
+            val completeRainData = hours.isNotEmpty() && hours.all { it.precipitationMm != null }
+            val totalRain = hours.mapNotNull { it.precipitationMm }.sum()
+            val peakHour = if (completeRainData) hours.maxByOrNull { it.precipitationMm ?: 0.0 } else null
             val peakAmount = peakHour?.precipitationMm?.coerceAtLeast(0.0) ?: 0.0
             val maxAmount = peakAmount.coerceAtLeast(0.1)
             val intervalMinutes = currentPrecipitationIntervalSeconds
                 ?.div(60)?.coerceAtLeast(1)
 
             Text(
-                if (totalRain >= 0.1) "مقدار و احتمال بارش برای ساعت‌های آینده"
+                if (!completeRainData) "اطلاعات مقدار بارش کامل نیست؛ احتمال بارش جداگانه نمایش داده می‌شود"
+                else if (totalRain >= 0.1) "مقدار و احتمال بارش برای ساعت‌های آینده"
                 else "در ۲۴ ساعت آینده بارش قابل‌توجهی پیش‌بینی نمی‌شود",
                 color = Color.White.copy(alpha = .88f),
                 fontSize = 12.sp,
@@ -1609,7 +1611,7 @@ private fun PrecipitationChart(
                     Text("مجموع پیش‌بینی ۲۴ ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            formatPrecipitationValue(totalRain, precipitationUnit),
+                            if (completeRainData) formatPrecipitationValue(totalRain, precipitationUnit) else "—",
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
@@ -1627,7 +1629,7 @@ private fun PrecipitationChart(
                     Text("بیشترین در یک ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            formatPrecipitationValue(peakAmount, precipitationUnit),
+                            if (completeRainData) formatPrecipitationValue(peakAmount, precipitationUnit) else "—",
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
@@ -1640,7 +1642,9 @@ private fun PrecipitationChart(
                         )
                     }
                     Text(
-                        if (peakAmount >= 0.1 && peakHour != null) "ساعت " + formatTime(peakHour.time) else "بدون بارش",
+                        if (!completeRainData) "اطلاعات مقدار بارش موجود نیست"
+                        else if (peakAmount >= 0.1 && peakHour != null) "ساعت " + formatTime(peakHour.time)
+                        else "بدون بارش",
                         color = Color.White.copy(alpha = .64f),
                         fontSize = 9.sp,
                         maxLines = 1
@@ -1669,8 +1673,8 @@ private fun PrecipitationChart(
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 hours.forEachIndexed { index, hour ->
-                    val amount = hour.precipitationMm.coerceAtLeast(0.0)
-                    val barFraction = if (amount <= 0.0) 0f
+                    val amount = hour.precipitationMm?.coerceAtLeast(0.0)
+                    val barFraction = if (amount == null || amount <= 0.0) 0f
                         else (0.10 + 0.90 * (amount / maxAmount)).toFloat().coerceIn(0.10f, 1f)
                     val probability = hour.rainProbability.coerceIn(0, 100)
                     Column(
@@ -1678,8 +1682,8 @@ private fun PrecipitationChart(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            formatPrecipitationValue(amount, precipitationUnit),
-                            color = if (amount >= 0.1) Color(0xFFCCF1FF) else Color.White.copy(alpha = .65f),
+                            amount?.let { formatPrecipitationValue(it, precipitationUnit) } ?: "—",
+                            color = if (amount != null && amount >= 0.1) Color(0xFFCCF1FF) else Color.White.copy(alpha = .65f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1767,7 +1771,7 @@ private fun HourlyForecast(hours: List<HourForecast>, temperatureUnit: String = 
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        formatPrecipitation(hour.precipitationMm, precipitationUnit),
+                        hour.precipitationMm?.let { formatPrecipitation(it, precipitationUnit) } ?: "—",
                         color = Color(0xFFD2EDFF),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Medium
@@ -1817,9 +1821,9 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                                 color = Color(0xFFB9E4FF),
                                 fontSize = 11.sp
                             )
-                            if (day.precipitationSumMm >= 0.1) {
+                            day.precipitationSumMm?.takeIf { it >= 0.1 }?.let { amount ->
                                 Text(
-                                    "💧 " + formatPrecipitationValue(day.precipitationSumMm, precipitationUnit) + if (precipitationUnit == "in") " in" else " mm",
+                                    "💧 " + formatPrecipitationValue(amount, precipitationUnit) + if (precipitationUnit == "in") " in" else " mm",
                                     color = Color(0xFFB9E4FF).copy(alpha = 0.88f),
                                     fontSize = 9.sp,
                                     maxLines = 1,
