@@ -60,15 +60,15 @@ class PiranshahrForecastBlendTest {
         listOf(1, 3, 4, 5, 6).forEach { index ->
             assertEquals(85, result[index].rainProbability)
             assertEquals(61, result[index].weatherCode)
-            assertEquals(3.5, result[index].precipitationSumMm, 0.0)
-            assertEquals(3.0, result[index].rainSumMm, 0.0)
-            assertEquals(0.5, result[index].showersSumMm, 0.0)
-            assertEquals(4.0, result[index].precipitationHours, 0.0)
+            assertEquals(3.5, result[index].precipitationSumMm!!, 0.0)
+            assertEquals(3.0, result[index].rainSumMm!!, 0.0)
+            assertEquals(0.5, result[index].showersSumMm!!, 0.0)
+            assertEquals(4.0, result[index].precipitationHours!!, 0.0)
         }
         listOf(0, 2).forEach { index ->
             assertEquals(base[index].rainProbability, result[index].rainProbability)
             assertEquals(base[index].weatherCode, result[index].weatherCode)
-            assertEquals(base[index].precipitationSumMm, result[index].precipitationSumMm, 0.0)
+            assertEquals(base[index].precipitationSumMm!!, result[index].precipitationSumMm!!, 0.0)
         }
     }
 

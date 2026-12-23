@@ -29,26 +29,26 @@ object WeatherApi {
             "&timezone=auto&forecast_days=7"
 
         // Fetch the baseline and independent data sources concurrently.
-        val forecastRequest = async { requestJson(forecastUrl) }
+        val forecastRequest = async { requestJsonCancellable(forecastUrl) }
         val usePiranshahrBlend = PiranshahrForecastBlend.isPiranshahr(city)
         val iconModelRequest = if (usePiranshahrBlend) async {
-            runCatching {
-                requestJson("$forecastUrl&models=icon_global", connectTimeoutMs = 5_000, readTimeoutMs = 7_000)
-            }.getOrNull()
+            optionalRequest {
+                requestJsonCancellable("$forecastUrl&models=icon_global", connectTimeoutMs = 5_000, readTimeoutMs = 7_000)
+            }
         } else null
         val ecmwfModelRequest = if (usePiranshahrBlend) async {
-            runCatching {
-                requestJson("$forecastUrl&models=ecmwf_ifs025", connectTimeoutMs = 5_000, readTimeoutMs = 7_000)
-            }.getOrNull()
+            optionalRequest {
+                requestJsonCancellable("$forecastUrl&models=ecmwf_ifs025", connectTimeoutMs = 5_000, readTimeoutMs = 7_000)
+            }
         } else null
         val airQualityRequest = async {
-            runCatching {
-                requestJson(
+            optionalRequest {
+                requestJsonCancellable(
                     "https://air-quality-api.open-meteo.com/v1/air-quality" +
                         "?latitude=${city.latitude}&longitude=${city.longitude}&current=european_aqi&timezone=auto"
                 ).getJSONObject("current").optDouble("european_aqi")
                     .takeIf { it.isFinite() }?.roundToInt()
-            }.getOrNull()
+            }
         }
         val json = forecastRequest.await()
         val aqi = airQualityRequest.await()
@@ -59,7 +59,14 @@ object WeatherApi {
             .takeIf { it.isFinite() && it >= 0.0 }
         val currentPrecipitationIntervalSeconds = current.optInt("interval", 0)
             .takeIf { it > 0 }
-        val reportedWeatherCode = current.optInt("weather_code")
+        val reportedWeatherCode = current.optInt("weather_code", -1)
+        require(reportedWeatherCode in 0..99) { "کد وضعیت هوای فعلی در پاسخ سرویس معتبر نیست" }
+        val currentHumidity = current.optDouble("relative_humidity_2m", Double.NaN)
+        val currentWindSpeed = current.optDouble("wind_speed_10m", Double.NaN)
+        val currentPressure = current.optDouble("pressure_msl", Double.NaN)
+        require(currentHumidity.isFinite()) { "رطوبت فعلی در پاسخ سرویس معتبر نیست" }
+        require(currentWindSpeed.isFinite() && currentWindSpeed >= 0.0) { "سرعت باد فعلی در پاسخ سرویس معتبر نیست" }
+        require(currentPressure.isFinite()) { "فشار فعلی در پاسخ سرویس معتبر نیست" }
         val recentRainMm = current.optDouble("rain", 0.0).coerceAtLeast(0.0) +
             current.optDouble("showers", 0.0).coerceAtLeast(0.0)
         // Prefer recent measured precipitation over a clear/cloudy code when the model disagrees.
@@ -85,7 +92,7 @@ object WeatherApi {
             val temperature = temperatures.finiteDoubleAt(index) ?: return@mapNotNull null
             val probability = probabilities.finiteDoubleAt(index) ?: return@mapNotNull null
             val code = codes.finiteDoubleAt(index)?.roundToInt() ?: return@mapNotNull null
-            val precipitationMm = precipitation.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0
+            val precipitationMm = precipitation.finiteDoubleAt(index)?.coerceAtLeast(0.0)
             HourForecast(time, temperature, probability.roundToInt().coerceIn(0, 100), code, precipitationMm)
         }
 
@@ -120,10 +127,10 @@ object WeatherApi {
                 uvIndex = uvIndex,
                 sunrise = sunrise,
                 sunset = sunset,
-                precipitationSumMm = precipitationSums.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0,
-                rainSumMm = rainSums.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0,
-                showersSumMm = showersSums.finiteDoubleAt(index)?.coerceAtLeast(0.0) ?: 0.0,
-                precipitationHours = precipitationHours.finiteDoubleAt(index)?.coerceIn(0.0, 24.0) ?: 0.0
+                precipitationSumMm = precipitationSums.finiteDoubleAt(index)?.coerceAtLeast(0.0),
+                rainSumMm = rainSums.finiteDoubleAt(index)?.coerceAtLeast(0.0),
+                showersSumMm = showersSums.finiteDoubleAt(index)?.coerceAtLeast(0.0),
+                precipitationHours = precipitationHours.finiteDoubleAt(index)?.coerceIn(0.0, 24.0)
             )
         }
 
@@ -139,6 +146,8 @@ object WeatherApi {
         require(currentTemperature.isFinite()) { "دمای فعلی در پاسخ سرویس معتبر نیست" }
         require(hourly.isNotEmpty()) { "پیش‌بینی ساعتی معتبر از سرویس دریافت نشد" }
         require(daily.isNotEmpty()) { "پیش‌بینی روزانه معتبر از سرویس دریافت نشد" }
+        val currentTime = current.optString("time").takeIf { it.isNotBlank() }
+            ?: throw IOException("زمان محلی فعلی در پاسخ سرویس موجود نیست")
 
         val snapshot = WeatherSnapshot(
             city = city,
@@ -146,19 +155,18 @@ object WeatherApi {
             feelsLike = current.optDouble("apparent_temperature", currentTemperature).let {
                 if (it.isFinite()) it else currentTemperature
             },
-            humidity = current.optDouble("relative_humidity_2m", 0.0).let {
-                if (it.isFinite()) it.roundToInt().coerceIn(0, 100) else 0
-            },
-            windSpeed = current.optDouble("wind_speed_10m", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
-            pressure = current.optDouble("pressure_msl", 0.0).let { if (it.isFinite()) it else 0.0 },
+            humidity = currentHumidity.roundToInt().coerceIn(0, 100),
+            windSpeed = currentWindSpeed,
+            pressure = currentPressure,
             weatherCode = weatherCode,
             isDay = current.optInt("is_day", 1) == 1,
-            currentTime = current.optString("time"),
+            currentTime = currentTime,
             airQuality = aqi,
             hourly = hourly,
             daily = adjustedDaily,
             currentPrecipitationMm = currentPrecipitationMm,
-            currentPrecipitationIntervalSeconds = currentPrecipitationIntervalSeconds
+            currentPrecipitationIntervalSeconds = currentPrecipitationIntervalSeconds,
+            timezone = json.optString("timezone").takeIf { it.isNotBlank() } ?: java.util.TimeZone.getDefault().id
         )
         snapshot
     }
@@ -224,6 +232,16 @@ object WeatherApi {
     }
 
     private fun normalizeCitySearchText(value: String): String = KnownCitySearch.normalize(value)
+
+    private suspend fun <T> optionalRequest(block: suspend () -> T): T? {
+        return try {
+            block()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            null
+        }
+    }
 
     private fun parseModelDailyValues(json: JSONObject?): Map<String, ModelDailyValues> {
         val daily = json?.optJSONObject("daily") ?: return emptyMap()

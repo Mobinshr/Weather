@@ -9,6 +9,7 @@ import android.location.LocationListener
 import android.location.LocationManager
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
+import android.net.Network
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -21,6 +22,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -30,6 +32,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -67,6 +70,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.AlertDialog
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -109,6 +113,9 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -306,30 +313,69 @@ private fun QandilWeatherApp() {
 
     LaunchedEffect(Unit) {
         if (notificationsEnabled) scheduleRainMonitoring(context)
-        var wasOnline = hasInternet(context)
-        isOnline = wasOnline
-        while (true) {
-            val currentlyOnline = hasInternet(context)
-            isOnline = currentlyOnline
-            statusClockMs = System.currentTimeMillis()
-            if (currentlyOnline && !wasOnline && !loading) {
-                status = "اتصال برقرار شد؛ در حال دریافت داده‌های تازه…"
-                refreshKey++
+    }
+
+    // Only update the data-freshness clock while the city manager is visible.
+    // The old five-second polling invalidated the entire home screen repeatedly.
+    LaunchedEffect(activeScreen) {
+        if (activeScreen == "cities") {
+            while (true) {
+                statusClockMs = System.currentTimeMillis()
+                delay(30_000L)
             }
-            wasOnline = currentlyOnline
-            delay(5_000)
+        }
+    }
+
+    DisposableEffect(context) {
+        val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
+        val handler = Handler(Looper.getMainLooper())
+        var disposed = false
+        var wasOnline = hasInternet(context)
+
+        fun syncConnectivity() {
+            handler.post {
+                if (disposed) return@post
+                val online = hasInternet(context)
+                if (online != wasOnline) {
+                    val reconnected = online && !wasOnline
+                    wasOnline = online
+                    isOnline = online
+                    if (reconnected) {
+                        status = "اتصال برقرار شد؛ در حال دریافت داده‌های تازه…"
+                        refreshKey++
+                    }
+                }
+            }
+        }
+
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) = syncConnectivity()
+            override fun onLost(network: Network) = syncConnectivity()
+            override fun onCapabilitiesChanged(network: Network, networkCapabilities: NetworkCapabilities) =
+                syncConnectivity()
+        }
+
+        isOnline = wasOnline
+        runCatching { manager.registerDefaultNetworkCallback(callback) }
+        syncConnectivity()
+
+        onDispose {
+            disposed = true
+            runCatching { manager.unregisterNetworkCallback(callback) }
+            handler.removeCallbacksAndMessages(null)
         }
     }
 
     LaunchedEffect(city.cacheKey, refreshKey) {
         nextRefreshAt = System.currentTimeMillis() + refreshIntervalMs
         loading = true
-        status = if (weather == null) "در حال دریافت اطلاعات…" else "در حال تازه‌سازی اطلاعات…"
+        status = if (weather?.city?.cacheKey == city.cacheKey) "در حال تازه‌سازی اطلاعات…" else "در حال دریافت اطلاعات…"
         error = null
         isOnline = hasInternet(context)
         repository.saveCity(city)
         try {
             val loaded = repository.loadWeather(city, forceRefresh = refreshKey > 0)
+            currentCoroutineContext().ensureActive()
             weather = loaded
             val age = (System.currentTimeMillis() - loaded.fetchedAt).coerceAtLeast(0L)
             val networkAvailable = hasInternet(context)
@@ -340,13 +386,17 @@ private fun QandilWeatherApp() {
                 else -> "داده‌ها به‌روز هستند"
             }
             if (notificationsEnabled) sendRainNotifications(context, loaded)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (exception: Exception) {
             error = exception.message ?: "دریافت اطلاعات آب‌وهوا ناموفق بود"
             status = "اتصال برقرار نشد"
         } finally {
-            loading = false
-            isOnline = hasInternet(context)
-            nextRefreshAt = System.currentTimeMillis() + refreshIntervalMs
+            if (currentCoroutineContext().isActive) {
+                loading = false
+                isOnline = hasInternet(context)
+                nextRefreshAt = System.currentTimeMillis() + refreshIntervalMs
+            }
         }
     }
 
@@ -384,7 +434,7 @@ private fun QandilWeatherApp() {
         }
     }
 
-    val data = weather
+    val data = weather?.takeIf { it.city.cacheKey == city.cacheKey }
     val rainInfo = data?.nextSixHourRain
     val nextRainProbability = rainInfo?.first ?: 0
     val nextRainTime = rainInfo?.second
@@ -587,7 +637,7 @@ private fun QandilWeatherApp() {
             suggestions = suggestions,
             dataCurrent = isWeatherDataCurrent(
                 networkAvailable = isOnline,
-                fetchedAtMs = weather?.fetchedAt ?: 0L,
+                fetchedAtMs = data?.fetchedAt ?: 0L,
                 nowMs = statusClockMs,
                 maxAgeMs = refreshIntervalMs
             ),
@@ -616,7 +666,7 @@ private fun QandilWeatherApp() {
                         MenuLauncher(onClick = { menuVisible = true })
                         TopStatusIndicator(
                             networkAvailable = isOnline,
-                            fetchedAtMs = weather?.fetchedAt ?: 0L,
+                            fetchedAtMs = data?.fetchedAt ?: 0L,
                             maxAgeMs = refreshIntervalMs,
                             onRefresh = { refreshKey++ }
                         )
@@ -1513,15 +1563,17 @@ private fun PrecipitationChart(
         if (hours.isEmpty()) {
             Text("اطلاعات مقدار بارش در دسترس نیست", color = Color.White)
         } else {
-            val totalRain = hours.sumOf { it.precipitationMm.coerceAtLeast(0.0) }
-            val peakHour = hours.maxByOrNull { it.precipitationMm }
+            val completeRainData = hours.isNotEmpty() && hours.all { it.precipitationMm != null }
+            val totalRain = hours.mapNotNull { it.precipitationMm }.sum()
+            val peakHour = if (completeRainData) hours.maxByOrNull { it.precipitationMm ?: 0.0 } else null
             val peakAmount = peakHour?.precipitationMm?.coerceAtLeast(0.0) ?: 0.0
             val maxAmount = peakAmount.coerceAtLeast(0.1)
             val intervalMinutes = currentPrecipitationIntervalSeconds
                 ?.div(60)?.coerceAtLeast(1)
 
             Text(
-                if (totalRain >= 0.1) "مقدار و احتمال بارش برای ساعت‌های آینده"
+                if (!completeRainData) "اطلاعات مقدار بارش کامل نیست؛ احتمال بارش جداگانه نمایش داده می‌شود"
+                else if (totalRain >= 0.1) "مقدار و احتمال بارش برای ساعت‌های آینده"
                 else "در ۲۴ ساعت آینده بارش قابل‌توجهی پیش‌بینی نمی‌شود",
                 color = Color.White.copy(alpha = .88f),
                 fontSize = 12.sp,
@@ -1559,7 +1611,7 @@ private fun PrecipitationChart(
                     Text("مجموع پیش‌بینی ۲۴ ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            formatPrecipitationValue(totalRain, precipitationUnit),
+                            if (completeRainData) formatPrecipitationValue(totalRain, precipitationUnit) else "—",
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
@@ -1577,7 +1629,7 @@ private fun PrecipitationChart(
                     Text("بیشترین در یک ساعت", color = Color.White.copy(alpha = .72f), fontSize = 10.sp)
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text(
-                            formatPrecipitationValue(peakAmount, precipitationUnit),
+                            if (completeRainData) formatPrecipitationValue(peakAmount, precipitationUnit) else "—",
                             color = Color.White,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold
@@ -1590,7 +1642,9 @@ private fun PrecipitationChart(
                         )
                     }
                     Text(
-                        if (peakAmount >= 0.1 && peakHour != null) "ساعت " + formatTime(peakHour.time) else "بدون بارش",
+                        if (!completeRainData) "اطلاعات مقدار بارش موجود نیست"
+                        else if (peakAmount >= 0.1 && peakHour != null) "ساعت " + formatTime(peakHour.time)
+                        else "بدون بارش",
                         color = Color.White.copy(alpha = .64f),
                         fontSize = 9.sp,
                         maxLines = 1
@@ -1619,8 +1673,8 @@ private fun PrecipitationChart(
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 hours.forEachIndexed { index, hour ->
-                    val amount = hour.precipitationMm.coerceAtLeast(0.0)
-                    val barFraction = if (amount <= 0.0) 0f
+                    val amount = hour.precipitationMm?.coerceAtLeast(0.0)
+                    val barFraction = if (amount == null || amount <= 0.0) 0f
                         else (0.10 + 0.90 * (amount / maxAmount)).toFloat().coerceIn(0.10f, 1f)
                     val probability = hour.rainProbability.coerceIn(0, 100)
                     Column(
@@ -1628,8 +1682,8 @@ private fun PrecipitationChart(
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Text(
-                            formatPrecipitationValue(amount, precipitationUnit),
-                            color = if (amount >= 0.1) Color(0xFFCCF1FF) else Color.White.copy(alpha = .65f),
+                            amount?.let { formatPrecipitationValue(it, precipitationUnit) } ?: "—",
+                            color = if (amount != null && amount >= 0.1) Color(0xFFCCF1FF) else Color.White.copy(alpha = .65f),
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1717,7 +1771,7 @@ private fun HourlyForecast(hours: List<HourForecast>, temperatureUnit: String = 
                         fontWeight = FontWeight.SemiBold
                     )
                     Text(
-                        formatPrecipitation(hour.precipitationMm, precipitationUnit),
+                        hour.precipitationMm?.let { formatPrecipitation(it, precipitationUnit) } ?: "—",
                         color = Color(0xFFD2EDFF),
                         fontSize = 9.sp,
                         fontWeight = FontWeight.Medium
@@ -1767,9 +1821,9 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
                                 color = Color(0xFFB9E4FF),
                                 fontSize = 11.sp
                             )
-                            if (day.precipitationSumMm >= 0.1) {
+                            day.precipitationSumMm?.takeIf { it >= 0.1 }?.let { amount ->
                                 Text(
-                                    "💧 " + formatPrecipitationValue(day.precipitationSumMm, precipitationUnit) + if (precipitationUnit == "in") " in" else " mm",
+                                    "💧 " + formatPrecipitationValue(amount, precipitationUnit) + if (precipitationUnit == "in") " in" else " mm",
                                     color = Color(0xFFB9E4FF).copy(alpha = 0.88f),
                                     fontSize = 9.sp,
                                     maxLines = 1,
@@ -1889,16 +1943,26 @@ private fun WeeklyForecast(days: List<DayForecast>, currentTemp: Double, tempera
 @Composable
 private fun SunPathCard(data: WeatherSnapshot) {
     val today = data.daily.firstOrNull()
+    var nowMs by remember(data.city.cacheKey) { mutableStateOf(System.currentTimeMillis()) }
+
+    // A card-local clock avoids invalidating the whole home screen every minute.
+    LaunchedEffect(data.city.cacheKey) {
+        while (true) {
+            nowMs = System.currentTimeMillis()
+            delay(60_000L - (nowMs % 60_000L))
+        }
+    }
+
     WeatherCard("☀️ طلوع و غروب خورشید") {
         if (today == null) {
             Text("اطلاعات طلوع و غروب در دسترس نیست", color = Color.White.copy(alpha = 0.78f), fontSize = 12.sp)
         } else {
-            val sunrise = minutesFromTime(today.sunrise)
-            val sunset = minutesFromTime(today.sunset)
-            val current = minutesFromTime(data.currentTime)
-            val progress = if (sunrise != null && sunset != null && current != null && sunset > sunrise) {
-                ((current - sunrise).toFloat() / (sunset - sunrise).toFloat()).coerceIn(0f, 1f)
-            } else 0.5f
+            val targetProgress = sunPathProgress(today.sunrise, today.sunset, nowMs, data.timezone) ?: 0.5f
+            val progress by animateFloatAsState(
+                targetValue = targetProgress,
+                animationSpec = tween(durationMillis = 850, easing = LinearEasing),
+                label = "sun-path-progress"
+            )
 
             BoxWithConstraints(Modifier.fillMaxWidth().height(112.dp)) {
                 val left = 22.dp
@@ -1932,14 +1996,17 @@ private fun SunPathCard(data: WeatherSnapshot) {
                     val progressArc = Path().apply {
                         val first = pointAt(0f)
                         moveTo(first.x, first.y)
-                        val lastStep = (progress * 96f).roundToInt().coerceIn(0, 96)
-                        for (step in 1..lastStep) {
+                        val completedSteps = (progress * 96f).toInt().coerceIn(0, 96)
+                        for (step in 1..completedSteps) {
                             val point = pointAt(step / 96f)
                             lineTo(point.x, point.y)
                         }
+                        if (progress > 0f && completedSteps < 96) {
+                            val exactPoint = pointAt(progress)
+                            lineTo(exactPoint.x, exactPoint.y)
+                        }
                     }
 
-                    // A soft, continuous track replaces the old segmented line.
                     drawPath(
                         path = fullArc,
                         color = Color.White.copy(alpha = 0.10f),
@@ -1960,11 +2027,7 @@ private fun SunPathCard(data: WeatherSnapshot) {
                         drawPath(
                             path = progressArc,
                             brush = Brush.linearGradient(
-                                colors = listOf(
-                                    Color(0xFFFFD99A),
-                                    Color(0xFFFFBD68),
-                                    Color(0xFFFF936F)
-                                ),
+                                colors = listOf(Color(0xFFFFD99A), Color(0xFFFFBD68), Color(0xFFFF936F)),
                                 start = Offset(startX, baseY),
                                 end = Offset(endX, baseY)
                             ),
@@ -1986,7 +2049,7 @@ private fun SunPathCard(data: WeatherSnapshot) {
 
                 Box(
                     modifier = Modifier
-                        .offset(x = sunX, y = sunY)
+                        .absoluteOffset(x = sunX, y = sunY)
                         .size(30.dp)
                         .clip(CircleShape)
                         .background(Color(0xFF354352))
@@ -1997,50 +2060,36 @@ private fun SunPathCard(data: WeatherSnapshot) {
                 }
             }
 
-            Row(
-                Modifier.fillMaxWidth().padding(top = 1.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(horizontalAlignment = Alignment.Start) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            Modifier.size(6.dp).clip(CircleShape)
-                                .background(Color(0xFFFFD18B))
-                        )
-                        Text(
-                            "طلوع خورشید",
-                            modifier = Modifier.padding(start = 5.dp),
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 10.sp
-                        )
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
+                Row(
+                    Modifier.fillMaxWidth().padding(top = 1.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(horizontalAlignment = Alignment.Start) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFFD18B)))
+                            Text(
+                                "طلوع خورشید",
+                                modifier = Modifier.padding(start = 5.dp),
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 10.sp
+                            )
+                        }
+                        Text(formatTime(today.sunrise), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Text(
-                        formatTime(today.sunrise),
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            "غروب خورشید",
-                            modifier = Modifier.padding(end = 5.dp),
-                            color = Color.White.copy(alpha = 0.72f),
-                            fontSize = 10.sp
-                        )
-                        Box(
-                            Modifier.size(6.dp).clip(CircleShape)
-                                .background(Color(0xFFFF9C75))
-                        )
+                    Column(horizontalAlignment = Alignment.End) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "غروب خورشید",
+                                modifier = Modifier.padding(end = 5.dp),
+                                color = Color.White.copy(alpha = 0.72f),
+                                fontSize = 10.sp
+                            )
+                            Box(Modifier.size(6.dp).clip(CircleShape).background(Color(0xFFFF9C75)))
+                        }
+                        Text(formatTime(today.sunset), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
                     }
-                    Text(
-                        formatTime(today.sunset),
-                        color = Color.White,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
                 }
             }
         }
@@ -2323,7 +2372,8 @@ private fun hasInternet(context: Context): Boolean {
     val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
     val network = manager.activeNetwork ?: return false
     val capabilities = manager.getNetworkCapabilities(network) ?: return false
-    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    return capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+        capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
 }
 
 @SuppressLint("MissingPermission")

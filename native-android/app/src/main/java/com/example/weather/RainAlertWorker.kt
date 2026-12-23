@@ -9,6 +9,7 @@ import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import kotlinx.coroutines.CancellationException
 import java.util.concurrent.TimeUnit
 
 private const val RAIN_MONITOR_WORK_NAME = "qandil_rain_monitor"
@@ -29,6 +30,8 @@ class RainAlertWorker(
             val weather = repository.loadWeather(city, forceRefresh = true)
             sendRainNotifications(applicationContext, weather)
             Result.success()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
         } catch (_: Exception) {
             Result.retry()
         }

@@ -2,6 +2,7 @@ package com.example.weather
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -13,17 +14,17 @@ class HourlyPrecipitationTest {
 
         val restored = WeatherSnapshot.fromJson(snapshot.toJson())
 
-        assertEquals(1.6, restored.next24Hours().single().precipitationMm, 0.0001)
+        assertEquals(1.6, restored.next24Hours().single().precipitationMm!!, 0.0001)
     }
 
     @Test
-    fun olderCachedSnapshotsWithoutPrecipitationAmountDefaultToZero() {
+    fun olderCachedSnapshotsWithoutPrecipitationAmountKeepItUnknown() {
         val legacyJson = sampleSnapshot(1.6).toJson()
         legacyJson.getJSONArray("hourly").getJSONObject(0).remove("precipitationMm")
 
         val restored = WeatherSnapshot.fromJson(legacyJson)
 
-        assertEquals(0.0, restored.hourly.single().precipitationMm, 0.0)
+        assertNull(restored.hourly.single().precipitationMm)
     }
 
     private fun sampleSnapshot(precipitationMm: Double) = WeatherSnapshot(

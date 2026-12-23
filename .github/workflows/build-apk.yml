@@ -20,23 +20,34 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: write
+  contents: read
 
 jobs:
   build:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      version_code: ${{ steps.app_version.outputs.code }}
+      version_name: ${{ steps.app_version.outputs.name }}
+      tag: ${{ steps.app_version.outputs.tag }}
+      apk_name: ${{ steps.app_version.outputs.apk_name }}
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
 
       - name: Verify in-app updater and APK release contract
         run: python3 .github/scripts/check_updater_release_contract.py --updater-file native-android/app/src/main/java/com/example/weather/AppUpdater.kt --workflow-file .github/workflows/build-apk.yml
       - name: Verify Android release metadata
         run: python3 .github/scripts/check_release_metadata.py --gradle-file native-android/app/build.gradle.kts
+      - name: Validate native Android project structure
+        run: python3 tools/validate_project.py
 
       - name: Read release version
         id: app_version
@@ -94,17 +105,34 @@ jobs:
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: Qandil-Native-APK-${{ steps.app_version.outputs.name }}
-          path: native-android/app/build/outputs/apk/release/${{ steps.app_version.outputs.apk_name }}
+          path: |
+            native-android/app/build/outputs/apk/release/app-release.apk
+            native-android/app/build/outputs/apk/release/${{ steps.app_version.outputs.apk_name }}
           if-no-files-found: error
           retention-days: 30
 
-      # Installed Qandil versions look for this stable asset name.
-      # Delete prior differently named assets so each Release contains one APK only.
-      - name: Remove stale release APK assets
+  publish:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Download verified APK build
+        uses: actions/download-artifact@fa0a91b85d4f404e444e00e005971372dc801d16 # v4
+        with:
+          name: Qandil-Native-APK-${{ needs.build.outputs.version_name }}
+          path: native-android/app/build/outputs/apk/release
+
+      # The updater expects this stable asset name. Remove any extra files
+      # from the matching Release before uploading the single canonical APK.
+      - name: Remove stale assets from this release
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          CURRENT_TAG: ${{ steps.app_version.outputs.tag }}
+          CURRENT_TAG: ${{ needs.build.outputs.tag }}
         run: |
           set -euo pipefail
           if gh release view "$CURRENT_TAG" --repo "$REPOSITORY" >/dev/null 2>&1; then
@@ -116,35 +144,37 @@ jobs:
             done < <(gh release view "$CURRENT_TAG" --repo "$REPOSITORY" --json assets --jq '.assets[].name')
           fi
 
-      - name: Publish versioned Native APK
+      - name: Publish stable Native APK
         uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
         with:
-          tag_name: ${{ steps.app_version.outputs.tag }}
-          name: Qandil Weather ${{ steps.app_version.outputs.tag }}
+          tag_name: ${{ needs.build.outputs.tag }}
+          name: Qandil Weather ${{ needs.build.outputs.tag }}
           body: |
-            - استفاده از موقعیت GPS/شبکهٔ تازهٔ دستگاه برای تشخیص شهر و کنار گذاشتن مختصات ذخیره‌شده.
-            - سریع‌تر شدن جستجوی شهرها با اولویت زبان برنامه و فقط یک زبان جایگزین.
-            - لغو واقعی درخواست‌های جستجوی قبلی هنگام تغییر عبارت و جلوگیری از ادامهٔ درخواست‌های بی‌نیاز.
-            - حفظ تنظیمات، شهرهای ذخیره‌شده، اصلاحات امنیتی امضا و سازگاری با Android 8 و بالاتر.
+            - اصلاح محاسبه و نمایش مسیر خورشید با منطقهٔ زمانی شهر انتخاب‌شده.
+            - لغو درست درخواست‌های شبکه هنگام تغییر شهر و تازه‌سازی.
+            - نمایش ندادن مقادیر ناموجود آب‌وهوا به‌صورت صفر.
+            - روان‌تر شدن رابط با حذف بررسی تکراری اتصال در هر پنج ثانیه.
             - Package: com.example.weather
-            - App version: ${{ steps.app_version.outputs.name }}
-            - Version code: ${{ steps.app_version.outputs.code }}
+            - App version: ${{ needs.build.outputs.version_name }}
+            - Version code: ${{ needs.build.outputs.version_code }}
             - Minimum Android: 8.0 (API 26)
           files: native-android/app/build/outputs/apk/release/app-release.apk
           overwrite_files: true
           make_latest: true
           fail_on_unmatched_files: true
 
-      - name: Keep only the latest published release
+      # Keep the three newest published releases (including prereleases).
+      # The fourth and every older release are removed with their tags.
+      - name: Keep only the latest three published releases
         env:
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
-          CURRENT_TAG: ${{ steps.app_version.outputs.tag }}
         run: |
           set -euo pipefail
           while IFS= read -r tag; do
             [ -z "$tag" ] && continue
-            if [ "$tag" != "$CURRENT_TAG" ]; then
-              gh release delete "$tag" --repo "$REPOSITORY" --cleanup-tag --yes || true
-            fi
-          done < <(gh release list --repo "$REPOSITORY" --limit 100 --json tagName --jq '.[].tagName')
+            echo "Deleting release outside the three-release retention window: $tag"
+            gh release delete "$tag" --repo "$REPOSITORY" --cleanup-tag --yes
+          done < <(
+            gh release list --repo "$REPOSITORY" --limit 100               --json tagName,isDraft,publishedAt               --jq '[.[] | select(.isDraft == false)] | sort_by(.publishedAt) | reverse | .[3:][] | .tagName'
+          )

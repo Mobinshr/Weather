@@ -1,6 +1,6 @@
 import unittest
 
-from forecast_validation import aggregate_daily, build_reference, score_pairs, select_alternatives
+from forecast_validation import aggregate_daily, build_reference, retry_delay_seconds, score_pairs, select_alternatives
 
 
 class ForecastValidationTests(unittest.TestCase):
@@ -119,6 +119,12 @@ class ForecastValidationTests(unittest.TestCase):
 
     def test_no_shared_dates_returns_none(self):
         self.assertIsNone(score_pairs({}, {}))
+
+    def test_retry_after_is_honored_and_backoff_is_bounded(self):
+        self.assertEqual(retry_delay_seconds("7", 0), 7.0)
+        self.assertEqual(retry_delay_seconds("0", 0), 1.0)
+        self.assertEqual(retry_delay_seconds("invalid", 4), 16.0)
+        self.assertEqual(retry_delay_seconds(None, 8), 20.0)
 
 
 if __name__ == "__main__":

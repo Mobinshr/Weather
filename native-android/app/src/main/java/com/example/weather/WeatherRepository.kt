@@ -1,6 +1,7 @@
 package com.example.weather
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -16,6 +17,16 @@ internal fun reconcileManagedCities(
     // Keep every existing saved city when full; the active GPS city remains
     // persisted separately as the last selected city.
     return distinct
+}
+
+internal suspend fun <T> loadWithCacheFallback(cached: T?, fetch: suspend () -> T): T {
+    return try {
+        fetch()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        cached ?: throw error
+    }
 }
 
 class WeatherRepository(context: Context) {
@@ -98,12 +109,10 @@ class WeatherRepository(context: Context) {
         if (!forceRefresh && cached != null && System.currentTimeMillis() - cached.fetchedAt <= FRESH_MS) {
             return cached
         }
-        return try {
+        return loadWithCacheFallback(cached) {
             val fresh = WeatherApi.fetch(city)
             writeCache(city, fresh)
             fresh
-        } catch (error: Exception) {
-            if (cached != null) cached else throw error
         }
     }
 

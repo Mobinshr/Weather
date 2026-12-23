@@ -6,6 +6,16 @@ import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
 
+private fun JSONObject.optionalFiniteDouble(key: String): Double? {
+    val value = opt(key)
+    val number = when (value) {
+        is Number -> value.toDouble()
+        is String -> value.toDoubleOrNull()
+        else -> null
+    }
+    return number?.takeIf { it.isFinite() }
+}
+
 data class CityPlace(
     val name: String,
     val region: String,
@@ -74,7 +84,7 @@ data class HourForecast(
     val temperature: Double,
     val rainProbability: Int,
     val weatherCode: Int,
-    val precipitationMm: Double = 0.0
+    val precipitationMm: Double? = null
 )
 
 data class DayForecast(
@@ -86,10 +96,10 @@ data class DayForecast(
     val uvIndex: Double,
     val sunrise: String,
     val sunset: String,
-    val precipitationSumMm: Double = 0.0,
-    val rainSumMm: Double = 0.0,
-    val showersSumMm: Double = 0.0,
-    val precipitationHours: Double = 0.0
+    val precipitationSumMm: Double? = null,
+    val rainSumMm: Double? = null,
+    val showersSumMm: Double? = null,
+    val precipitationHours: Double? = null
 ) {
     fun label(languageCode: String = "fa"): String = try {
         LocalDate.parse(date).dayOfWeek.getDisplayName(TextStyle.FULL, AppLanguage.locale(languageCode))
@@ -113,7 +123,8 @@ data class WeatherSnapshot(
     val daily: List<DayForecast>,
     val currentPrecipitationMm: Double? = null,
     val currentPrecipitationIntervalSeconds: Int? = null,
-    val fetchedAt: Long = System.currentTimeMillis()
+    val fetchedAt: Long = System.currentTimeMillis(),
+    val timezone: String = java.time.ZoneId.systemDefault().id
 ) {
     val nextSixHourRain: Pair<Int, String?>
         get() {
@@ -138,7 +149,7 @@ data class WeatherSnapshot(
                 .put("temperature", it.temperature)
                 .put("rainProbability", it.rainProbability)
                 .put("weatherCode", it.weatherCode)
-                .put("precipitationMm", it.precipitationMm))
+                .put("precipitationMm", it.precipitationMm ?: JSONObject.NULL))
         }
         val dailyArray = JSONArray()
         daily.forEach {
@@ -151,10 +162,10 @@ data class WeatherSnapshot(
                 .put("uvIndex", it.uvIndex)
                 .put("sunrise", it.sunrise)
                 .put("sunset", it.sunset)
-                .put("precipitationSumMm", it.precipitationSumMm)
-                .put("rainSumMm", it.rainSumMm)
-                .put("showersSumMm", it.showersSumMm)
-                .put("precipitationHours", it.precipitationHours))
+                .put("precipitationSumMm", it.precipitationSumMm ?: JSONObject.NULL)
+                .put("rainSumMm", it.rainSumMm ?: JSONObject.NULL)
+                .put("showersSumMm", it.showersSumMm ?: JSONObject.NULL)
+                .put("precipitationHours", it.precipitationHours ?: JSONObject.NULL))
         }
         return JSONObject()
             .put("city", city.name)
@@ -173,6 +184,7 @@ data class WeatherSnapshot(
             .put("airQuality", airQuality ?: JSONObject.NULL)
             .put("currentPrecipitationMm", currentPrecipitationMm ?: JSONObject.NULL)
             .put("currentPrecipitationIntervalSeconds", currentPrecipitationIntervalSeconds ?: JSONObject.NULL)
+            .put("timezone", timezone)
             .put("hourly", hourlyArray)
             .put("daily", dailyArray)
             .put("fetchedAt", fetchedAt)
@@ -195,7 +207,7 @@ data class WeatherSnapshot(
                     item.optDouble("temperature", 0.0),
                     item.optInt("rainProbability").coerceIn(0, 100),
                     item.optInt("weatherCode"),
-                    item.optDouble("precipitationMm", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 }
+                    item.optionalFiniteDouble("precipitationMm")?.coerceAtLeast(0.0)
                 )
             }
             val dailyJson = json.optJSONArray("daily") ?: JSONArray()
@@ -210,10 +222,10 @@ data class WeatherSnapshot(
                     item.optDouble("uvIndex", 0.0),
                     item.optString("sunrise"),
                     item.optString("sunset"),
-                    item.optDouble("precipitationSumMm", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
-                    item.optDouble("rainSumMm", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
-                    item.optDouble("showersSumMm", 0.0).let { if (it.isFinite()) it.coerceAtLeast(0.0) else 0.0 },
-                    item.optDouble("precipitationHours", 0.0).let { if (it.isFinite()) it.coerceIn(0.0, 24.0) else 0.0 }
+                    item.optionalFiniteDouble("precipitationSumMm")?.coerceAtLeast(0.0),
+                    item.optionalFiniteDouble("rainSumMm")?.coerceAtLeast(0.0),
+                    item.optionalFiniteDouble("showersSumMm")?.coerceAtLeast(0.0),
+                    item.optionalFiniteDouble("precipitationHours")?.coerceIn(0.0, 24.0)
                 )
             }
             val aqiValue = json.opt("airQuality")
@@ -238,7 +250,8 @@ data class WeatherSnapshot(
                 daily = daily,
                 currentPrecipitationMm = currentPrecipitation,
                 currentPrecipitationIntervalSeconds = currentInterval,
-                fetchedAt = json.optLong("fetchedAt", System.currentTimeMillis())
+                fetchedAt = json.optLong("fetchedAt", System.currentTimeMillis()),
+                timezone = json.optString("timezone").takeIf { it.isNotBlank() } ?: java.time.ZoneId.systemDefault().id
             )
         }
     }
