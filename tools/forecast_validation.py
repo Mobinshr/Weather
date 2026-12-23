@@ -44,6 +44,16 @@ MIN_PRECIPITATION_IMPROVEMENT_FRACTION = 0.05
 MAX_WET_DAY_F1_DROP = 0.02
 
 
+def retry_delay_seconds(retry_after: str | None, attempt: int) -> float:
+    """Honor numeric Retry-After headers, otherwise use bounded exponential backoff."""
+    if retry_after:
+        try:
+            return min(30.0, max(1.0, float(retry_after.strip())))
+        except ValueError:
+            pass
+    return min(20.0, float(2 ** attempt))
+
+
 def fetch_json(base_url: str, params: dict[str, str]) -> dict[str, Any]:
     url = base_url + "?" + urlencode(params)
     request = Request(url, headers={"Accept": "application/json", "User-Agent": "QandilForecastValidation/1.0"})
@@ -55,11 +65,18 @@ def fetch_json(base_url: str, params: dict[str, str]) -> dict[str, Any]:
             last_error = None
             break
         except HTTPError as error:
-            raise RuntimeError(f"API request failed ({base_url}): {error}") from error
+            retryable = error.code in (408, 425, 429) or 500 <= error.code <= 599
+            if not retryable or attempt == 2:
+                raise RuntimeError(f"API request failed ({base_url}): HTTP {error.code}") from error
+            last_error = error
+            if error.headers:
+                time.sleep(retry_delay_seconds(error.headers.get("Retry-After"), attempt))
+            else:
+                time.sleep(retry_delay_seconds(None, attempt))
         except (URLError, TimeoutError) as error:
             last_error = error
             if attempt < 2:
-                time.sleep(2 ** attempt)
+                time.sleep(retry_delay_seconds(None, attempt))
     if last_error is not None:
         raise RuntimeError(f"API request failed after 3 attempts ({base_url}): {last_error}") from last_error
     if len(payload) > 8 * 1024 * 1024:
@@ -321,7 +338,13 @@ def build_report(days: int = 180) -> dict[str, Any]:
 
     baseline = [row for row in results if row["model"] == "best_match"]
     if not baseline:
-        raise RuntimeError("No valid Best Match baseline was returned; refusing to produce an empty accuracy report")
+        skipped_details = "; ".join(
+            f"{item['model']}: {item['reason']}" for item in skipped_models
+        ) or "no model supplied a usable previous-run series"
+        raise RuntimeError(
+            "No valid Best Match baseline was returned; refusing to produce an empty accuracy report. "
+            f"Successful model/lead rows={len(results)}. Skipped models: {skipped_details}"
+        )
 
     recommendations: list[dict[str, Any]] = []
     for lead in LEADS:
